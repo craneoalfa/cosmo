@@ -4,7 +4,7 @@ import os
 
 app = Flask(__name__)
 
-# ⚠️ PEGA TU TOKEN AQUÍ (solo para prueba rápida)
+#  PEGA TU TOKEN AQUÍ (solo para prueba rápida)
 HF_TOKEN = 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  # ← ¡REEMPLAZA ESTO!
 HF_HEADERS = {"Authorization": f"Bearer {HF_TOKEN}"}
 
@@ -60,7 +60,8 @@ def recibir_comando():
 
 @app.route('/')
 def home():
-    return "✅ Cosmo está en línea."
+    return " Cosmo está en línea."
 
 if __name__ == '__main__':
+
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
