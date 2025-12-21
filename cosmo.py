@@ -5,7 +5,7 @@ import os
 app = Flask(__name__)
 
 #  PEGA TU TOKEN AQUÍ (solo para prueba rápida)
-HF_TOKEN = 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  # ← ¡REEMPLAZA ESTO!
+HF_TOKEN = os.getenv("HF_TOKEN", "")  # ← ¡REEMPLAZA ESTO!
 HF_HEADERS = {"Authorization": f"Bearer {HF_TOKEN}"}
 
 def traducir_es_a_en(texto):
@@ -65,3 +65,4 @@ def home():
 if __name__ == '__main__':
 
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
+
