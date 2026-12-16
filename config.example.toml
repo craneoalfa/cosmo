@@ -1,0 +1,36 @@
+# Configuración de Cosmo (etapa 1)
+#
+# 1. Copia este archivo y llámalo config.toml (en la misma carpeta).
+# 2. Escribe tu llave en api_key.
+# 3. config.toml NO se sube a GitHub: está en .gitignore.
+#
+# Para Gemini (recomendado, plan gratuito):
+#   1) Entra a https://aistudio.google.com/apikey
+#   2) Crea una llave y pégala en api_key.
+
+[app]
+# Atajo global para mostrar u ocultar la ventana de chat.
+hotkey = "ctrl+space"
+
+[brain]
+# Proveedor del cerebro: "gemini" u "openai".
+#   gemini -> Google Gemini (plan gratuito).
+#   openai -> cualquier servicio compatible con OpenAI
+#             (Groq, DeepSeek, Ollama local, etc.).
+provider = "gemini"
+
+# Tu llave secreta. Reemplaza PON_TU_LLAVE_AQUI por la llave real.
+api_key = "PON_TU_LLAVE_AQUI"
+
+# Modelo que se usa.
+# Gemini: "gemini-2.5-flash" es gratis con límites y bueno en español.
+model = "gemini-2.5-flash"
+
+# --- Solo si provider = "openai" ---
+# Dirección del servicio. Ejemplos:
+#   Groq:   base_url = "https://api.groq.com/openai/v1"
+#   Ollama: base_url = "http://localhost:11434/v1"
+# base_url = ""
+#
+# Si cambias de proveedor, también cambia el modelo. Ejemplo con Groq:
+# model = "llama-3.3-70b-versatile"

@@ -1,0 +1,10 @@
+# Configuración local con la llave de la API (nunca se sube)
+config.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
