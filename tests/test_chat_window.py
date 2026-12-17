@@ -191,3 +191,35 @@ def test_el_texto_del_usuario_no_se_interpreta_como_html(qapp):
     assert pump_until(lambda: not window.is_busy)
     assert window._rendered[-2] == ("user", "<script>alert(1)</script>")
     window.force_close()
+
+
+def test_ventana_aplica_la_seccion_ui_y_muestra_avisos(qapp):
+    from cosmo.config import UiConfig
+
+    ui = UiConfig(
+        theme="oscuro",
+        window_bg="#111827",
+        chat_bg="#111827",
+        user_bubble="#2563eb",
+        cosmo_bubble="#0d9488",
+        text_color="#f3f4f6",
+        accent="#3b82f6",
+        font_size=16,
+        opacity=0.85,
+        window_width=700,
+        window_height=500,
+    )
+    window = ChatWindow(
+        brain=GatedBrain(["ok"]),
+        ui=ui,
+        notices=["Aviso de prueba de [ui]"],
+    )
+    assert (window.width(), window.height()) == (700, 500)
+    assert abs(window.windowOpacity() - 0.85) < 0.02
+    assert "Aviso de prueba de [ui]" in window.chat_text()
+    assert "#111827" in window.styleSheet()
+    assert "#3b82f6" in window.styleSheet()
+    html_visible = window._render_html()
+    assert "#2563eb" in html_visible
+    assert "#0d9488" in html_visible
+    window.force_close()

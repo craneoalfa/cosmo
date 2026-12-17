@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Cosmo
+Comment=Asistente de escritorio en español
+Exec=@PYTHON@ @RUTA@/main.py
+Path=@RUTA@
+Icon=@ICONO@
+Terminal=false
+Categories=Utility;Office;
+StartupNotify=true
