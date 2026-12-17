@@ -5,8 +5,16 @@ from __future__ import annotations
 import sys
 
 from .brain import Brain, create_brain
-from .config import AppConfig, ConfigError, UiConfig, VoiceConfig, load_config
+from .config import (
+    AppConfig,
+    ConfigError,
+    MemoryConfig,
+    UiConfig,
+    VoiceConfig,
+    load_config,
+)
 from .hotkey import GlobalHotkey, HotkeyError, pretty_hotkey
+from .memory import MemoryEngine
 from .tray import TrayError, TrayIcon
 from .voice import VoiceEngine
 
@@ -43,11 +51,29 @@ def _prepare_voice(config: AppConfig | None) -> tuple[VoiceEngine | None, VoiceC
     return engine, voice_config, notices
 
 
+def _prepare_memory(config: AppConfig | None) -> tuple[MemoryEngine | None, MemoryConfig, list[str]]:
+    """Prepara la memoria sin tumbar la app: si algo falla, devuelve avisos claros."""
+    memory_config = config.memory if config is not None else MemoryConfig(enabled=False)
+    if config is None or not memory_config.enabled:
+        return None, memory_config, []
+
+    try:
+        engine = MemoryEngine(memory_config)
+        notices = engine.startup_notices()
+    except Exception as exc:  # Red de seguridad: la app sigue sin memoria
+        disabled = MemoryConfig(enabled=False)
+        return None, disabled, [
+            f"No pude preparar la memoria: {exc}. Seguiré conversando sin recordar lo de antes."
+        ]
+    return engine, memory_config, notices
+
+
 def main(argv: list[str] | None = None) -> int:
     # Primero la configuración: así la ventana puede avisar si falta la llave.
     config, brain, notice = _prepare()
     hotkey_text = config.hotkey if config is not None else "ctrl+space"
     voice, voice_config, voice_notices = _prepare_voice(config)
+    memory, memory_config, memory_notices = _prepare_memory(config)
 
     from PySide6.QtCore import QObject, Qt, Signal
     from PySide6.QtWidgets import QApplication
@@ -71,17 +97,20 @@ def main(argv: list[str] | None = None) -> int:
     ui_warnings = list(config.warnings) if config is not None else []
     ui = config.ui if config is not None else UiConfig()
     mic_hotkey_label = pretty_hotkey(voice_config.hotkey) if voice_config.hotkey else ""
+    startup_notices = ui_warnings + voice_notices + memory_notices
     window = ChatWindow(
         brain=brain,
         notice=notice,
         hotkey_label=pretty_hotkey(hotkey_text),
         ui=ui,
-        notices=ui_warnings + voice_notices,
+        notices=startup_notices,
         voice=voice,
         voice_config=voice_config,
         mic_hotkey_label=mic_hotkey_label,
+        memory=memory,
+        memory_config=memory_config,
     )
-    for warning in ui_warnings + voice_notices:
+    for warning in startup_notices:
         print(f"[Cosmo] {warning}", file=sys.stderr)
     controller = CosmoController()
 
