@@ -235,3 +235,93 @@ def test_main_con_memoria_activa_arranca_y_cierra(qapp, monkeypatch, capsys, tmp
     assert codigo == 0
     assert "dañado" in capsys.readouterr().err
     assert (tmp_path / "memory.json.bak").exists()
+
+
+def test_prepare_hands_sin_config_queda_apagada():
+    from cosmo.config import HandsConfig
+
+    hands, cfg, notices = app_module._prepare_hands(None)
+    assert hands is None
+    assert cfg == HandsConfig(enabled=False)
+    assert notices == []
+
+
+def test_prepare_hands_desactivada_no_crea_motor(monkeypatch):
+    from cosmo.config import HandsConfig
+
+    cfg = AppConfig(hands=HandsConfig(enabled=False))
+
+    def no_llamar(c):
+        raise AssertionError("no debía crear el motor de manos")
+
+    monkeypatch.setattr(app_module, "HandsEngine", no_llamar)
+    hands, hands_cfg, notices = app_module._prepare_hands(cfg)
+    assert hands is None
+    assert hands_cfg.enabled is False
+    assert notices == []
+
+
+def test_prepare_hands_activa_crea_motor_y_avisa_si_falta_un_programa(tmp_path):
+    from cosmo.config import HandsConfig
+
+    cfg = AppConfig(
+        hands=HandsConfig(apps={"fantasma": "programa-que-no-existe-xyz"}, search_dirs=(str(tmp_path),))
+    )
+    hands, hands_cfg, notices = app_module._prepare_hands(cfg)
+    assert hands is not None
+    assert hands_cfg.enabled is True
+    assert len(notices) == 1
+    assert "programa-que-no-existe-xyz" in notices[0]
+    assert "fantasma" in notices[0]
+
+
+def test_prepare_hands_si_el_motor_falla_sigue_solo_conversando(monkeypatch):
+    from cosmo.config import HandsConfig
+
+    def revienta(config):
+        raise RuntimeError("sin escritorio")
+
+    monkeypatch.setattr(app_module, "HandsEngine", revienta)
+    cfg = AppConfig(hands=HandsConfig())
+    hands, hands_cfg, notices = app_module._prepare_hands(cfg)
+    assert hands is None
+    assert hands_cfg.enabled is False
+    assert len(notices) == 1
+    assert "sin escritorio" in notices[0]
+    assert "conversando normal" in notices[0]
+
+
+def test_main_con_manos_activas_avisa_del_programa_que_falta(qapp, monkeypatch, capsys, tmp_path):
+    """La app real arranca con [hands] activa y avisa (sin caerse) si falta un programa."""
+    from cosmo.config import AppConfig, BrainConfig, HandsConfig, MemoryConfig, VoiceConfig
+
+    cfg = AppConfig(
+        brain=BrainConfig(provider="gemini", api_key="x", model="gemini-2.5-flash"),
+        voice=VoiceConfig(enabled=False),
+        memory=MemoryConfig(enabled=False),
+        hands=HandsConfig(
+            apps={"fantasma": "programa-que-no-existe-xyz"}, search_dirs=(str(tmp_path),)
+        ),
+    )
+
+    class Cerebro:
+        def stream(self, messages):
+            yield "ok"
+
+    def sin_bandeja(self):
+        raise TrayError("No pude mostrar el ícono en la bandeja del sistema.")
+
+    def sin_atajo(self):
+        raise HotkeyError('No pude activar el atajo "ctrl+space".')
+
+    monkeypatch.setattr(app_module, "load_config", lambda: cfg)
+    monkeypatch.setattr(app_module, "create_brain", lambda b: Cerebro())
+    monkeypatch.setattr(app_module.TrayIcon, "start", sin_bandeja)
+    monkeypatch.setattr(app_module.GlobalHotkey, "start", sin_atajo)
+
+    QTimer.singleShot(300, qapp.quit)
+    codigo = app_module.main([])
+    assert codigo == 0
+    errores = capsys.readouterr().err
+    assert "programa-que-no-existe-xyz" in errores
+    assert "fantasma" in errores
