@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from .brain import Brain, BrainError, Message
-from .config import UiConfig, VoiceConfig, contrast_text
+from .config import MemoryConfig, UiConfig, VoiceConfig, contrast_text
+from .memory import MSG_MEMORY_DISABLED, parse_memory_command
 from .voice import Recording, VoiceError
 
 GREETING = "Hola, soy Cosmo. ¿En qué te ayudo?"
@@ -99,6 +100,8 @@ class ChatWindow(QMainWindow):
         voice=None,
         voice_config: VoiceConfig | None = None,
         mic_hotkey_label: str = "",
+        memory=None,
+        memory_config: MemoryConfig | None = None,
     ):
         super().__init__()
         self._brain = brain
@@ -126,15 +129,34 @@ class ChatWindow(QMainWindow):
         self._speak_enabled = bool(self._voice_config.output_enabled)
         self._speech_warned = False
 
+        # --- Memoria (etapa 3) ---
+        self._memory = memory
+        self._memory_config = memory_config or MemoryConfig(enabled=False)
+        self._memory_active = bool(self._memory_config.enabled and self._memory is not None)
+        self._memory_warned = False
+
         self.setWindowTitle("Cosmo")
         self.resize(self._ui.window_width, self._ui.window_height)
         self._build_ui()
         self.setWindowOpacity(self._ui.opacity)
 
+        # Retoma la conversación reciente guardada en la memoria (etapa 3).
+        restored: list[tuple[str, str]] = []
+        if self._memory_active:
+            try:
+                restored = self._memory.load_conversation()
+            except Exception:
+                restored = []
+            for role, text in restored:
+                if role in ("user", "assistant") and text:
+                    self._history.append(Message(role, text))
+
         if notice:
             self._rendered.append(("aviso", notice))
-        elif brain is not None:
+        elif brain is not None and not restored:
             self._rendered.append(("assistant", GREETING))
+        if restored:
+            self._rendered.extend(restored)
         for extra_notice in notices or ():
             self._rendered.append(("aviso", extra_notice))
         self._refresh_chat()
@@ -289,6 +311,19 @@ class ChatWindow(QMainWindow):
         self._input.clear()
         self._rendered.append(("user", text))
 
+        # Comandos de memoria ("qué recuerdas de mí", "olvida..."): se responden
+        # aquí mismo, sin gastar una llamada al cerebro.
+        if parse_memory_command(text) is not None:
+            reply = self._run_memory_command(text)
+            self._history.append(Message("user", text))
+            self._history.append(Message("assistant", reply))
+            self._rendered.append(("assistant", reply))
+            self._refresh_chat()
+            self._status.setText("Listo")
+            self._input.setFocus()
+            self._maybe_speak(reply)
+            return
+
         if self._brain is None:
             aviso = self._notice or "No tengo cerebro conectado. Revisa config.toml."
             self._rendered.append(("aviso", aviso))
@@ -296,6 +331,8 @@ class ChatWindow(QMainWindow):
             return
 
         self._history.append(Message("user", text))
+        self._remember_user_text(text)
+        self._apply_memory_to_brain()
         self._pending_text = ""
         self._pending_error = None
         self._rendered.append(("assistant", ""))
@@ -345,7 +382,55 @@ class ChatWindow(QMainWindow):
         self._status.setText("Listo")
         self._input.setFocus()
         if text and not error:
+            self._remember_assistant_text(text)
             self._maybe_speak(text)
+
+    # ---------- Memoria (etapa 3) ----------
+
+    def _run_memory_command(self, text: str) -> str:
+        if not self._memory_active or self._memory is None:
+            return MSG_MEMORY_DISABLED
+        try:
+            reply = self._memory.handle_command(text)
+        except Exception as exc:
+            return f"No pude revisar mi memoria: {exc}"
+        return reply or MSG_MEMORY_DISABLED
+
+    def _remember_user_text(self, text: str) -> None:
+        if not self._memory_active or self._memory is None:
+            return
+        try:
+            warning = self._memory.remember_user_text(text)
+        except Exception as exc:
+            warning = f"No pude guardar tu memoria: {exc}"
+        self._notify_memory_warning(warning)
+
+    def _remember_assistant_text(self, text: str) -> None:
+        if not self._memory_active or self._memory is None:
+            return
+        try:
+            warning = self._memory.remember_assistant_text(text)
+        except Exception as exc:
+            warning = f"No pude guardar tu memoria: {exc}"
+        self._notify_memory_warning(warning)
+
+    def _apply_memory_to_brain(self) -> None:
+        """Pasa al cerebro el bloque corto de recuerdos (si el cerebro lo acepta)."""
+        if not self._memory_active or self._memory is None or self._brain is None:
+            return
+        setter = getattr(self._brain, "set_memory", None)
+        if not callable(setter):
+            return
+        try:
+            setter(self._memory.context())
+        except Exception:
+            pass
+
+    def _notify_memory_warning(self, warning: str | None) -> None:
+        if not warning or self._memory_warned:
+            return
+        self._memory_warned = True
+        self.append_notice(warning)
 
     # ---------- Voz: micrófono ----------
 
