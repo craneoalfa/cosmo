@@ -123,10 +123,17 @@ class _X11Hotkey:
         "escape": "Escape",
     }
 
-    def __init__(self, hotkey: str, parts: list[str], on_activate: Callable[[], None]):
+    def __init__(
+        self,
+        hotkey: str,
+        parts: list[str],
+        on_activate: Callable[[], None],
+        on_release: Callable[[], None] | None = None,
+    ):
         self._hotkey = hotkey
         self._parts = parts
         self._on_activate = on_activate
+        self._on_release = on_release
         self._display = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -203,10 +210,19 @@ class _X11Hotkey:
         self._thread = threading.Thread(target=self._loop, name="cosmo-hotkey", daemon=True)
         self._thread.start()
 
+    def _fire(self, callback: Callable[[], None] | None) -> None:
+        if callback is None:
+            return
+        try:
+            callback()
+        except Exception:
+            pass
+
     def _loop(self) -> None:
         from Xlib import X
 
         fd = self._display.fileno()
+        held = False
         while not self._stop.is_set():
             try:
                 ready, _, _ = select.select([fd], [], [], 0.2)
@@ -214,20 +230,39 @@ class _X11Hotkey:
                 break
             if not ready:
                 continue
+            events = []
             while self._display.pending_events():
-                event = self._display.next_event()
-                if event.type != X.KeyPress or event.detail != self._keycode:
+                events.append(self._display.next_event())
+            for index, event in enumerate(events):
+                if event.type not in (X.KeyPress, X.KeyRelease):
+                    continue
+                if event.detail != self._keycode:
+                    continue
+                if event.type == X.KeyRelease:
+                    if not held:
+                        continue
+                    # La repetición automática de X11 manda KeyRelease+KeyPress
+                    # con el mismo tiempo; eso NO es soltar la tecla.
+                    nxt = events[index + 1] if index + 1 < len(events) else None
+                    if (
+                        nxt is not None
+                        and nxt.type == X.KeyPress
+                        and nxt.detail == event.detail
+                        and nxt.time == event.time
+                    ):
+                        continue
+                    held = False
+                    self._fire(self._on_release)
+                    continue
+                if event.type != X.KeyPress:
                     continue
                 if (event.state & self._mod_mask) != self._mod_mask:
                     continue
-                now = time.monotonic()
-                if now - self._last_fire < 0.4:  # evita el rebote si dejan la tecla oprimida
-                    continue
-                self._last_fire = now
-                try:
-                    self._on_activate()
-                except Exception:
-                    pass
+                if held:
+                    continue  # repetición mientras la tecla sigue oprimida
+                held = True
+                self._last_fire = time.monotonic()
+                self._fire(self._on_activate)
             self._display.flush()
 
     def _close_display(self) -> None:
@@ -249,10 +284,19 @@ class _X11Hotkey:
 class _PynputHotkey:
     """Windows / macOS: usa pynput. PENDIENTE de probar en Windows."""
 
-    def __init__(self, hotkey: str, on_activate: Callable[[], None]):
+    def __init__(
+        self,
+        hotkey: str,
+        on_activate: Callable[[], None],
+        on_release: Callable[[], None] | None = None,
+    ):
         self._hotkey = hotkey
         self._on_activate = on_activate
+        self._on_release = on_release
         self._listener = None
+        self._pressed: set[str] = set()
+        self._required: set[str] = set()
+        self._held = False
 
     def start(self) -> None:
         combo = to_pynput_hotkey(self._hotkey)
@@ -260,13 +304,74 @@ class _PynputHotkey:
             # TODO_WINDOWS: confirmar que Ctrl+Espacio llega aquí con la ventana escondida.
             from pynput import keyboard
 
-            self._listener = keyboard.GlobalHotKeys({combo: self._handle})
+            if self._on_release is None:
+                self._listener = keyboard.GlobalHotKeys({combo: self._handle})
+            else:
+                self._required = self._tokens_for_hold()
+                self._listener = keyboard.Listener(
+                    on_press=self._on_press,
+                    on_release=self._on_release_key,
+                )
             self._listener.start()
         except Exception as exc:
             raise HotkeyError(
                 f'No pude activar el atajo "{self._hotkey}" ({exc}). '
                 "Mientras tanto, abre la ventana desde el ícono de la bandeja."
             ) from exc
+
+    # --- Modo mantener oprimido (hablar) ---
+
+    def _tokens_for_hold(self) -> set[str]:
+        tokens = set()
+        for part in _split_hotkey(self._hotkey):
+            if part in ("ctrl", "control"):
+                tokens.add("ctrl")
+            elif part in ("alt",):
+                tokens.add("alt")
+            elif part in ("shift",):
+                tokens.add("shift")
+            elif part in ("cmd", "super", "win"):
+                tokens.add("cmd")
+            elif part in _SPECIAL:
+                tokens.add({"return": "enter", "escape": "esc"}.get(part, part))
+            else:
+                tokens.add(part)
+        return tokens
+
+    def _token_of(self, key) -> str | None:
+        from pynput import keyboard
+
+        if isinstance(key, keyboard.Key):
+            name = key.name or ""
+            for base in ("ctrl", "alt", "shift", "cmd"):
+                if name.startswith(base):
+                    return base
+            return name
+        char = getattr(key, "char", None)
+        if char:
+            return char.lower()
+        return None
+
+    def _on_press(self, key) -> None:
+        token = self._token_of(key)
+        if token is None:
+            return
+        self._pressed.add(token)
+        if not self._held and self._required <= self._pressed:
+            self._held = True
+            self._handle()
+
+    def _on_release_key(self, key) -> None:
+        token = self._token_of(key)
+        if token is not None:
+            self._pressed.discard(token)
+        if self._held and not (self._required <= self._pressed):
+            self._held = False
+            if self._on_release is not None:
+                try:
+                    self._on_release()
+                except Exception:
+                    pass
 
     def _handle(self) -> None:
         # Corre en el hilo del teclado; la app lo conecta a una señal de Qt.
@@ -285,11 +390,21 @@ class _PynputHotkey:
 
 
 class GlobalHotkey:
-    """Escucha un atajo de teclado en todo el sistema y llama a on_activate."""
+    """Escucha un atajo de teclado en todo el sistema y llama a on_activate.
 
-    def __init__(self, hotkey: str, on_activate: Callable[[], None]):
+    Si se pasa on_release, también avisa cuando se suelta la tecla (para el
+    micrófono: mantener oprimido para hablar y soltar para terminar).
+    """
+
+    def __init__(
+        self,
+        hotkey: str,
+        on_activate: Callable[[], None],
+        on_release: Callable[[], None] | None = None,
+    ):
         self._hotkey = hotkey
         self._on_activate = on_activate
+        self._on_release = on_release
         self._impl = None
 
     def start(self) -> None:
@@ -297,9 +412,13 @@ class GlobalHotkey:
 
         parts = _split_hotkey(self._hotkey)
         if sys.platform.startswith("linux"):
-            self._impl = _X11Hotkey(self._hotkey, parts, self._on_activate)
+            self._impl = _X11Hotkey(
+                self._hotkey, parts, self._on_activate, on_release=self._on_release
+            )
         else:
-            self._impl = _PynputHotkey(self._hotkey, self._on_activate)
+            self._impl = _PynputHotkey(
+                self._hotkey, self._on_activate, on_release=self._on_release
+            )
         self._impl.start()
 
     def stop(self) -> None:
