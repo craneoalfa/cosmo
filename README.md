@@ -19,6 +19,10 @@ plano, se abre con un atajo de teclado y conversa contigo.
 - El proveedor se puede cambiar en `config.toml` (por ejemplo, a Groq u Ollama).
 - Cerrar la ventana con la X **no** cierra Cosmo: queda escondido en la bandeja.
   Para salir de verdad, usa **Salir** en el menú del ícono.
+- La interfaz se puede personalizar desde `config.toml`: temas de color,
+  colores sueltos, letra, transparencia y tamaño de la ventana.
+- Se puede abrir desde el **menú de aplicaciones** de Linux Mint, sin abrir la
+  terminal, y también arrancar solo al iniciar sesión.
 
 ## Lo que viene
 
@@ -42,7 +46,9 @@ cosmo/
   persona.py       Personalidad de Cosmo (español de Colombia, informal)
   tray.py          Ícono de la bandeja (pystray + Pillow)
 main.py            Arranca Cosmo: python main.py
+instalar_cosmo.sh  Instala Cosmo en el menú de aplicaciones (y en el inicio)
 config.example.toml  Plantilla de configuración. Cópiala como config.toml
+packaging/         Plantilla cosmo.desktop y el ícono cosmo.svg
 tests/             Pruebas automáticas
 legacy/            Prototipo viejo (Flask + Hugging Face). NO se toca
 ```
@@ -121,6 +127,173 @@ computador, solo se usa para hablar con la API de Gemini.
 (o `.venv/bin/python -m cosmo`). Se abre la ventana de Cosmo. Escríbele algo como
 "hola, ¿qué más?" y mira cómo contesta.
 
+## Personalizar la apariencia de Cosmo (`config.toml`)
+
+Todo es **opcional**: si no escribes la sección `[ui]`, Cosmo se ve igual que
+siempre (tema `"claro"`). Para cambiar algo, abre `config.toml` con tu editor de
+texto favorito y agrega o cambia las líneas de abajo. Guarda el archivo y cierra
+Cosmo de verdad (clic derecho en el ícono de la bandeja → **Salir**) y vuelve a
+abrirlo.
+
+### La forma más fácil: un tema en una línea
+
+Debajo de `[ui]` escribe una sola línea para elegir el tema:
+
+```toml
+[ui]
+theme = "oscuro"
+```
+
+| Tema | Cómo se ve |
+|---|---|
+| `"claro"` | Fondo claro con azul y verde (es el que viene por defecto) |
+| `"oscuro"` | Fondo gris oscuro con azul y verde suave, ideal de noche |
+| `"neon"` | Fondo morado oscuro con rosa neón, cian y morado |
+
+### Cambiar colores, letra, transparencia y tamaño
+
+Las opciones sueltas van debajo de `[ui]` y **sobrescriben al tema**: si pones
+`theme = "oscuro"` y además `accent = "morado"`, todo queda oscuro menos el
+título y el botón Enviar, que quedan morados.
+
+| Opción | Qué cambia | Valor por defecto | Valores válidos |
+|---|---|---|---|
+| `theme` | Tema de color | `"claro"` | `"claro"`, `"oscuro"`, `"neon"` |
+| `window_bg` | Fondo de la ventana | `#f7f8fa` | color |
+| `user_bubble` | Color de tus mensajes | `#0b6bcb` | color |
+| `cosmo_bubble` | Color de los mensajes de Cosmo | `#0f766e` | color |
+| `text_color` | Color del texto | `#111827` | color |
+| `accent` | Color de acento (título y botón Enviar) | `#0b6bcb` | color |
+| `font_family` | Nombre de la letra | `""` (letra del sistema) | texto, por ejemplo `"DejaVu Sans"` |
+| `font_size` | Tamaño de la letra | `14` | número entero de 8 a 40 |
+| `opacity` | Transparencia de la ventana | `1.0` | número de 0.3 (muy transparente) a 1.0 (sin transparencia) |
+| `window_width` | Ancho inicial de la ventana | `560` | número entero de 300 a 4000 (píxeles) |
+| `window_height` | Alto inicial de la ventana | `640` | número entero de 300 a 4000 (píxeles) |
+
+**Colores:** escribe un código como `"#1f2937"` (el signo `#` y seis letras o
+números) o un nombre fácil: `"blanco"`, `"negro"`, `"gris"`, `"rojo"`, `"azul"`,
+`"celeste"`, `"verde"`, `"amarillo"`, `"naranja"`, `"morado"`, `"rosa"`.
+
+Ejemplo completo (copia solo lo que quieras cambiar):
+
+```toml
+[ui]
+theme = "oscuro"
+user_bubble = "#7c3aed"     # tus mensajes en morado
+accent = "rosa"              # título y botón Enviar en rosa
+font_family = "Ubuntu"
+font_size = 16
+opacity = 0.95
+window_width = 700
+window_height = 760
+```
+
+Otro ejemplo: sin tema, solo un fondo claro distinto y letra más grande:
+
+```toml
+[ui]
+window_bg = "#fff7ed"
+font_size = 18
+```
+
+**Si un valor está mal escrito**, Cosmo **no se cae**: usa el valor del tema o el
+valor por defecto y muestra un aviso en la ventana que empieza con `Aviso:`,
+explicando qué opción falló y cómo corregirla. Por ejemplo, si escribes
+`accent = "azulito"`, verás un aviso como:
+
+> Aviso: El color de "accent" no es válido: "azulito". Usa un código como
+> "#1f2937" (formato #RRGGBB) o un nombre como "azul", "verde" o "morado".
+> Se usará #0b6bcb.
+
+Revisa también la lista completa de opciones comentadas en `config.example.toml`.
+
+## Abrir Cosmo desde el menú de aplicaciones (sin terminal)
+
+Estos pasos dejan a Cosmo como una app más: aparece en el menú y se abre con un
+clic, sin escribir comandos cada vez.
+
+### Instalar el acceso en el menú
+
+1. Abre la terminal **una sola vez**.
+2. Entra a la carpeta donde está Cosmo. Por ejemplo, si la clonaste en tu
+   carpeta personal:
+
+   ```bash
+   cd ~/cosmo
+   ```
+
+   (Cambia `~/cosmo` por la carpeta real donde tienes `main.py`.)
+3. Ejecuta el instalador:
+
+   ```bash
+   bash instalar_cosmo.sh
+   ```
+4. Si todo salió bien, verás el mensaje `Listo: Cosmo ya está en tu menú de
+   aplicaciones.`
+5. Cierra la terminal.
+6. Abre el **menú de aplicaciones** de Linux Mint (el botón de abajo a la
+   izquierda o la tecla `Super`, la que tiene el logo de Windows).
+7. Escribe `Cosmo` en el buscador. Debe aparecer el ícono de Cosmo.
+8. Haz clic en **Cosmo**. La ventana se abre directo, sin terminal.
+
+> El instalador no pide contraseña ni toca el sistema: solo crea un archivo en
+> tu carpeta personal (`~/.local/share/applications/cosmo.desktop`). Usa el
+> Python del entorno `.venv` que ya creaste en la instalación. Si mueves la
+> carpeta de Cosmo a otro lugar, ejecuta `bash instalar_cosmo.sh` otra vez.
+
+### Que Cosmo arranque solo al iniciar sesión (opcional)
+
+1. Abre la terminal.
+2. Entra a la carpeta de Cosmo: `cd ~/cosmo` (o la tuya).
+3. Ejecuta:
+
+   ```bash
+   bash instalar_cosmo.sh --auto
+   ```
+
+4. Cierra la terminal. La próxima vez que enciendas el computador e inicies
+   sesión, Cosmo se abrirá solo y quedará listo en la bandeja del sistema.
+
+### Quitar a Cosmo del menú y del inicio automático (si quieres)
+
+1. Abre la terminal.
+2. Entra a la carpeta de Cosmo: `cd ~/cosmo`.
+3. Ejecuta:
+
+   ```bash
+   bash instalar_cosmo.sh --quitar
+   ```
+
+4. Cierra la terminal. Tu `config.toml` y tus conversaciones no se borran.
+
+## Cómo actualizar tu copia local de Cosmo
+
+Cuando haya cambios nuevos en GitHub (por ejemplo, estos de personalización y
+menú de aplicaciones):
+
+1. Abre la terminal.
+2. Entra a la carpeta de Cosmo: `cd ~/cosmo` (o la tuya).
+3. Descarga los cambios:
+
+   ```bash
+   git pull origin main
+   ```
+
+4. Si no había cambios en las dependencias, no hace falta nada más. Si el README
+   o el `git pull` dicen que instalaste una librería nueva, actualiza:
+
+   ```bash
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+5. Si ya tenías el acceso en el menú, no hace falta repetirlo (salvo que hayas
+   movido la carpeta). Si quieres instalarlo por primera vez, ejecuta
+   `bash instalar_cosmo.sh`.
+6. Cierra Cosmo de verdad desde la bandeja (**Salir**) y vuelve a abrirlo.
+7. Tu `config.toml` no se toca con `git pull`: tus colores, tu llave y tu atajo
+   siguen igual. Si quieres probar los temas, agrega la sección `[ui]` a tu
+   `config.toml` como se explicó arriba.
+
 ## Cómo probar la etapa 1 en tu Linux
 
 Marca cada punto:
@@ -153,6 +326,9 @@ Qué cubren:
 
 - `tests/test_config.py`: leer `config.toml`, valores por defecto, archivo
   faltante, llave de ejemplo, proveedor inválido, error de formato.
+- `tests/test_ui.py`: sección `[ui]`, temas `claro`/`oscuro`/`neon`, opciones
+  que sobrescriben el tema, colores y valores inválidos con aviso en español,
+  letra, transparencia, tamaño de ventana y estilos generados.
 - `tests/test_brain.py`: los SDK reales de **google-genai** y **openai** hablando
   por HTTP con un servidor local falso (roles del historial, personalidad,
   encabezado de la llave, respuesta por pedazos, errores 401/429/red).
@@ -160,7 +336,9 @@ Qué cubren:
   no hay pantalla.
 - `tests/test_chat_window.py`: ventana real de Qt en modo sin pantalla: saludo,
   respuesta palabra por palabra, historial acumulado, error como aviso, aviso por
-  llave faltante, esconderse en la bandeja y no interpretar el texto como HTML.
+  llave faltante, esconderse en la bandeja, no interpretar el texto como HTML y
+  que la ventana aplique los colores, la letra, la transparencia y el tamaño de
+  `[ui]` y muestre sus avisos.
 - `tests/test_app.py`: arranque completo aunque no haya bandeja ni atajo.
 
 Si te faltan las librerías gráficas del paso 2, las pruebas de interfaz se saltan
