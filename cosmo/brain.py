@@ -76,15 +76,23 @@ class GeminiBrain:
         self._client = client
         self._model = model
         self._memory = ""
+        self._hands = ""
 
     def set_memory(self, memory: str) -> None:
         """Agrega (o quita, con "") el bloque corto de recuerdos a la personalidad."""
         self._memory = (memory or "").strip()
 
+    def set_hands(self, hands: str) -> None:
+        """Agrega (o quita, con "") la lista de herramientas permitidas al cerebro."""
+        self._hands = (hands or "").strip()
+
     def _system_prompt(self) -> str:
+        prompt = SYSTEM_PROMPT
         if self._memory:
-            return f"{SYSTEM_PROMPT}\n{self._memory}"
-        return SYSTEM_PROMPT
+            prompt = f"{prompt}\n{self._memory}"
+        if self._hands:
+            prompt = f"{prompt}\n{self._hands}"
+        return prompt
 
     def stream(self, messages: list[Message]) -> Iterator[str]:
         from google.genai import types
@@ -127,15 +135,23 @@ class OpenAICompatibleBrain:
         self._client = client
         self._model = model
         self._memory = ""
+        self._hands = ""
 
     def set_memory(self, memory: str) -> None:
         """Agrega (o quita, con "") el bloque corto de recuerdos a la personalidad."""
         self._memory = (memory or "").strip()
 
+    def set_hands(self, hands: str) -> None:
+        """Agrega (o quita, con "") la lista de herramientas permitidas al cerebro."""
+        self._hands = (hands or "").strip()
+
     def _system_prompt(self) -> str:
+        prompt = SYSTEM_PROMPT
         if self._memory:
-            return f"{SYSTEM_PROMPT}\n{self._memory}"
-        return SYSTEM_PROMPT
+            prompt = f"{prompt}\n{self._memory}"
+        if self._hands:
+            prompt = f"{prompt}\n{self._hands}"
+        return prompt
 
     def stream(self, messages: list[Message]) -> Iterator[str]:
         payload = [{"role": "system", "content": self._system_prompt()}]

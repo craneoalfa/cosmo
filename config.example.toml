@@ -1,4 +1,4 @@
-# Configuración de Cosmo (etapas 1, 2 y 3)
+# Configuración de Cosmo (etapas 1, 2, 3 y 4)
 #
 # 1. Copia este archivo y llámalo config.toml (en la misma carpeta).
 # 2. Escribe tu llave en api_key.
@@ -135,3 +135,42 @@ max_context_chars = 1200
 # Cuántos mensajes recientes de la conversación recordar al volver a abrir
 # Cosmo. Usa 0 si solo quieres que recuerde los datos importantes.
 conversation_messages = 20
+
+# ---------------------------------------------------------------------------
+# [hands] Manos de Cosmo (etapa 4): acciones en el computador.
+#
+# Si no escribes esta sección, se usan estos mismos valores.
+# Solo se pueden abrir los programas de [hands.apps] (lista permitida) y buscar
+# archivos por nombre (solo lectura). El cerebro no ejecuta nada por su cuenta:
+# Cosmo valida, te pide confirmación y solo entonces lo hace.
+# ---------------------------------------------------------------------------
+[hands]
+# Interruptor general. false = Cosmo no abre programas ni busca archivos.
+enabled = true
+
+# true = antes de abrir algo te pregunta "¿Abro ...? (sí o no)" y solo lo hace
+# si dices que sí. Ponlo en false solo si quieres que abra sin preguntar.
+confirm = true
+
+# Carpetas donde buscar archivos (solo lectura). ~ es tu carpeta personal.
+# Puedes poner varias: search_dirs = ["~", "~/Descargas", "~/Documentos"]
+search_dirs = ["~"]
+
+# Cuántos resultados mostrar como máximo en una búsqueda (entero de 1 a 50).
+max_results = 10
+
+# Tiempo máximo de búsqueda en segundos (de 0.5 a 30).
+search_timeout = 4.0
+
+[hands.apps]
+# Lista permitida: nombre para pedirlo (déjalo sin tildes ni espacios) = comando
+# real del programa en Linux Mint. Cosmo abre estos y ningún otro.
+# Nombres fijos para los alias: calculadora, navegador, musica, editor.
+calculadora = "gnome-calculator"
+navegador = "firefox"
+musica = "rhythmbox"
+editor = "xed"
+# Ejemplos de otros programas que puedes agregar (quita el # para usarlos):
+# terminal = "gnome-terminal"
+# notas = "xed"
+# reproductor = "vlc"

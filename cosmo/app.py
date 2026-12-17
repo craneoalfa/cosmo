@@ -8,11 +8,13 @@ from .brain import Brain, create_brain
 from .config import (
     AppConfig,
     ConfigError,
+    HandsConfig,
     MemoryConfig,
     UiConfig,
     VoiceConfig,
     load_config,
 )
+from .hands import HandsEngine
 from .hotkey import GlobalHotkey, HotkeyError, pretty_hotkey
 from .memory import MemoryEngine
 from .tray import TrayError, TrayIcon
@@ -68,12 +70,30 @@ def _prepare_memory(config: AppConfig | None) -> tuple[MemoryEngine | None, Memo
     return engine, memory_config, notices
 
 
+def _prepare_hands(config: AppConfig | None) -> tuple[HandsEngine | None, HandsConfig, list[str]]:
+    """Prepara las manos (etapa 4) sin tumbar la app: si algo falla, devuelve avisos claros."""
+    hands_config = config.hands if config is not None else HandsConfig(enabled=False)
+    if config is None or not hands_config.enabled:
+        return None, hands_config, []
+
+    try:
+        engine = HandsEngine(hands_config)
+        notices = engine.startup_notices()
+    except Exception as exc:  # Red de seguridad: la app sigue solo conversando
+        disabled = HandsConfig(enabled=False)
+        return None, disabled, [
+            f"No pude preparar las acciones en el computador: {exc}. Seguiré conversando normal."
+        ]
+    return engine, hands_config, notices
+
+
 def main(argv: list[str] | None = None) -> int:
     # Primero la configuración: así la ventana puede avisar si falta la llave.
     config, brain, notice = _prepare()
     hotkey_text = config.hotkey if config is not None else "ctrl+space"
     voice, voice_config, voice_notices = _prepare_voice(config)
     memory, memory_config, memory_notices = _prepare_memory(config)
+    hands, hands_config, hands_notices = _prepare_hands(config)
 
     from PySide6.QtCore import QObject, Qt, Signal
     from PySide6.QtWidgets import QApplication
@@ -97,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     ui_warnings = list(config.warnings) if config is not None else []
     ui = config.ui if config is not None else UiConfig()
     mic_hotkey_label = pretty_hotkey(voice_config.hotkey) if voice_config.hotkey else ""
-    startup_notices = ui_warnings + voice_notices + memory_notices
+    startup_notices = ui_warnings + voice_notices + memory_notices + hands_notices
     window = ChatWindow(
         brain=brain,
         notice=notice,
@@ -109,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
         mic_hotkey_label=mic_hotkey_label,
         memory=memory,
         memory_config=memory_config,
+        hands=hands,
+        hands_config=hands_config,
     )
     for warning in startup_notices:
         print(f"[Cosmo] {warning}", file=sys.stderr)
