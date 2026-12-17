@@ -305,6 +305,22 @@ class VoiceConfig:
     piper_speed: float = 1.0
 
 
+# ---------- Memoria (etapa 3) ----------
+
+DEFAULT_MEMORY_PATH = "~/.local/share/cosmo/memory.json"
+
+
+@dataclass(frozen=True)
+class MemoryConfig:
+    """Memoria local de Cosmo: datos importantes y conversación reciente."""
+
+    enabled: bool = True
+    path: str = DEFAULT_MEMORY_PATH
+    max_facts: int = 40
+    max_context_chars: int = 1200
+    conversation_messages: int = 20
+
+
 @dataclass(frozen=True)
 class AppConfig:
     brain: BrainConfig = field(default_factory=BrainConfig)
@@ -312,7 +328,9 @@ class AppConfig:
     config_path: Path = DEFAULT_CONFIG_PATH
     ui: UiConfig = field(default_factory=UiConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
-    # Avisos de valores inválidos en [ui] o [voice]: la app sigue con los valores por defecto.
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
+    # Avisos de valores inválidos en [ui], [voice] o [memory]: la app sigue
+    # con los valores por defecto.
     warnings: tuple[str, ...] = ()
 
 
@@ -616,13 +634,90 @@ def _parse_voice(voice_section: Any) -> tuple[VoiceConfig, list[str]]:
     return voice, warnings
 
 
+def _parse_memory(memory_section: Any) -> tuple[MemoryConfig, list[str]]:
+    """Arma MemoryConfig desde [memory] y devuelve (configuración, avisos en español).
+
+    Nunca lanza error: si un valor no sirve, usa el valor por defecto y deja un
+    aviso claro para Gabriel.
+    """
+    warnings: list[str] = []
+    if memory_section is None:
+        memory_section = {}
+    if not isinstance(memory_section, dict):
+        warnings.append(
+            "La sección [memory] de config.toml no tiene el formato esperado. "
+            "Revisa que las opciones estén debajo de [memory]. Se usarán los valores por defecto."
+        )
+        memory_section = {}
+
+    defaults = MemoryConfig()
+
+    enabled = defaults.enabled
+    if "enabled" in memory_section:
+        raw_enabled = memory_section["enabled"]
+        parsed = _parse_bool(raw_enabled)
+        if parsed is None:
+            warnings.append(
+                f'El valor "{raw_enabled}" de "enabled" en [memory] no es válido. '
+                'Usa true o false (por ejemplo enabled = true). Se usará true.'
+            )
+        else:
+            enabled = parsed
+
+    path = defaults.path
+    if "path" in memory_section:
+        raw_path = memory_section["path"]
+        if not isinstance(raw_path, str):
+            warnings.append(
+                f'La ruta "{raw_path}" de "path" en [memory] no es válida. '
+                f'Escribe una ruta entre comillas (por ejemplo "{defaults.path}"). '
+                f'Se usará "{defaults.path}".'
+            )
+        elif not raw_path.strip():
+            warnings.append(
+                '"path" está vacío en [memory]. Escribe una ruta (por ejemplo '
+                f'"{defaults.path}"). Se usará "{defaults.path}".'
+            )
+        else:
+            path = raw_path.strip()
+
+    def read_int(key: str, default: int, minimum: int, maximum: int) -> int:
+        if key not in memory_section:
+            return default
+        raw = memory_section[key]
+        parsed = _as_int(raw)
+        if parsed is None or not (minimum <= parsed <= maximum):
+            warnings.append(
+                f'El valor "{raw}" de "{key}" en [memory] no es válido. '
+                f'Usa un número entero entre {minimum} y {maximum} '
+                f'(por ejemplo {default}). Se usará {default}.'
+            )
+            return default
+        return parsed
+
+    max_facts = read_int("max_facts", defaults.max_facts, 1, 500)
+    max_context_chars = read_int("max_context_chars", defaults.max_context_chars, 100, 8000)
+    conversation_messages = read_int(
+        "conversation_messages", defaults.conversation_messages, 0, 200
+    )
+
+    memory = MemoryConfig(
+        enabled=enabled,
+        path=path,
+        max_facts=max_facts,
+        max_context_chars=max_context_chars,
+        conversation_messages=conversation_messages,
+    )
+    return memory, warnings
+
+
 def load_config(path: Path | str | None = None) -> AppConfig:
     """Lee config.toml y devuelve la configuración.
 
     Lanza ConfigError con un mensaje claro en español si el archivo no existe,
     no se puede leer o tiene datos inválidos en [brain] o [app].
-    Los valores inválidos en [ui] o [voice] no lanzan error: se usa el valor por
-    defecto y el aviso queda en AppConfig.warnings.
+    Los valores inválidos en [ui], [voice] o [memory] no lanzan error: se usa el
+    valor por defecto y el aviso queda en AppConfig.warnings.
     """
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
 
@@ -672,11 +767,13 @@ def load_config(path: Path | str | None = None) -> AppConfig:
 
     ui, warnings = _parse_ui(data.get("ui"))
     voice, voice_warnings = _parse_voice(data.get("voice"))
+    memory, memory_warnings = _parse_memory(data.get("memory"))
     return AppConfig(
         brain=brain,
         hotkey=hotkey,
         config_path=config_path,
         ui=ui,
         voice=voice,
-        warnings=tuple(warnings + voice_warnings),
+        memory=memory,
+        warnings=tuple(warnings + voice_warnings + memory_warnings),
     )
