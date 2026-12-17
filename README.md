@@ -3,18 +3,20 @@
 Asistente de escritorio por **Gabriel Ramírez** (Bogotá, Colombia). Habla en español
 de Colombia, informal, y vive en tu computador como una app más: queda en segundo
 plano, se abre con un atajo de teclado, conversa contigo por texto, desde la
-etapa 2 **te escucha y te responde con voz** y, desde la etapa 3, **recuerda lo
-que le cuentas** aunque cierres y vuelvas a abrir Cosmo.
+etapa 2 **te escucha y te responde con voz**, desde la etapa 3, **recuerda lo
+que le cuentas** aunque cierres y vuelvas a abrir Cosmo y, desde la etapa 4,
+**hace cosas en tu computador**: abre programas de una lista permitida, pone
+música y busca archivos por nombre, siempre pidiéndote permiso primero.
 
-> **Etapa actual: 3 de 4 — memoria local entre sesiones.**
-> Ya puedes contarle a Cosmo tu nombre, dónde vives, lo que te gusta y lo que
-> conversaron: al cerrar y volver a abrir, lo recuerda y lo usa al responder.
-> Puedes preguntarle "¿qué recuerdas de mí?" y pedirle "olvida …" cuando
-> quieras borrar algo. Todo queda en un archivo en tu propio computador. Las
-> acciones en el computador (abrir programas, música, correo) vienen en la etapa
-> siguiente.
+> **Etapa actual: 4 de 4 — manos (acciones en el computador).**
+> Ya puedes decirle "abre la calculadora", "pon música" o "busca el archivo
+> del arriendo" escribiendo o hablando. Cosmo te pregunta "¿Abro la calculadora?
+> (sí o no)" y solo lo hace si dices que sí. Solo puede abrir los programas de
+> la lista permitida y buscar archivos (solo lectura): nunca ejecuta comandos
+> inventados por el cerebro. Todo es local y gratis. Lo del correo y Windows
+> queda como camino marcado para después.
 
-## Qué hace hoy (etapa 3)
+## Qué hace hoy (etapa 4)
 
 - Arranca y muestra una ventana de chat en español.
 - Queda en segundo plano con un ícono en la bandeja del sistema.
@@ -68,6 +70,29 @@ que le cuentas** aunque cierres y vuelvas a abrir Cosmo.
     recordar). Si no configuras nada, funciona igual.
   - Si el archivo de memoria está dañado o no se puede guardar, Cosmo **no se
     cae**: muestra un aviso claro en el chat y sigues conversando.
+- **Etapa 4 — manos (acciones en el computador):**
+  - Abre programas de una **lista permitida** que tú configuras en `[hands]`
+    (por defecto: `calculadora` → `gnome-calculator`, `navegador` → `firefox`,
+    `musica` → `rhythmbox`, `editor` → `xed`; los comandos reales de Linux Mint).
+  - **Pon música**: "pon música" abre tu reproductor (Rhythmbox por defecto).
+  - **Busca archivos por nombre** en las carpetas que elijas (por defecto tu
+    carpeta personal `~`), sin distinguir mayúsculas ni tildes, con límite de
+    resultados y de tiempo, y solo lectura: no abre, mueve ni borra archivos.
+  - **Confirmación siempre**: antes de abrir algo te pregunta "¿Abro la
+    calculadora? (sí o no)" (o el programa que sea) y solo lo hace si dices que
+    sí. Si dices que no, no hace nada. Buscar archivos es solo lectura y no
+    pregunta.
+  - El **cerebro no ejecuta nada**: solo pide la acción (una herramienta) y
+    Cosmo la valida. Si la acción no está permitida o falta un dato, te responde
+    claro en español sin ejecutar nada. Nunca corre comandos de shell inventados
+    por el modelo: solo los programas de tu lista y la búsqueda de archivos.
+  - Funciona **escribiendo o hablando** ("abre la calculadora", "pon música",
+    "busca el archivo del arriendo"); el resultado se ve en el chat y se lee en
+    voz alta si la voz está activa.
+  - Se configura en `[hands]` y `[hands.apps]` de `config.toml`. Si no
+    configuras nada, funciona igual con los valores por defecto.
+  - Si falta un programa o algo falla, Cosmo **no se cae**: muestra un aviso
+    claro en el chat y sigues conversando normal.
 
 ## Lo que viene
 
@@ -76,7 +101,8 @@ que le cuentas** aunque cierres y vuelvas a abrir Cosmo.
 | 1 | App base: ventana, bandeja, atajo, cerebro por API y personalización `[ui]` | ✅ Hecha (falta probarla en tu Linux) |
 | 2 | Voz: micrófono (faster-whisper) y voz de Cosmo (Piper), todo local | ✅ Hecha (falta probarla con tu micrófono y tus parlantes) |
 | 3 | Memoria en un archivo local entre sesiones | ✅ Hecha (falta probarla en tu Linux) |
-| 4 | Manos: abrir programas, buscar archivos, música, correo | ⏳ Pendiente |
+| 4 | Manos: abrir programas permitidos, poner música y buscar archivos | ✅ Hecha (falta probarla en tu Linux) |
+| 5 | Correo y Windows (camino marcado con `TODO_WINDOWS` y notas en `hands.py`) | ⏳ Pendiente |
 
 ## Estructura del proyecto
 
@@ -87,6 +113,7 @@ cosmo/
   brain.py         Cerebro: Gemini (google-genai) u OpenAI compatible
   chat_window.py   Ventana de chat en español (PySide6), micrófono y botón de voz
   config.py        Lectura de config.toml ([app], [brain], [ui], [voice], [memory]) y avisos
+  hands.py         Manos (etapa 4): abre programas permitidos y busca archivos, con confirmación
   hotkey.py        Atajo global (Linux X11 con python-xlib; Windows con pynput)
   memory.py        Memoria local: guarda datos y conversación en un JSON, comandos "olvida..."
   persona.py       Personalidad de Cosmo (español de Colombia, informal)
@@ -104,12 +131,13 @@ tests/             Pruebas automáticas
 legacy/            Prototipo viejo (Flask + Hugging Face). NO se toca
 ```
 
-## Instalación en Linux Mint (etapas 1, 2 y 3)
+## Instalación en Linux Mint (etapas 1, 2, 3 y 4)
 
 Probado en la nube sobre Linux con paquetes de Ubuntu 24.04. Falta que Gabriel
-lo pruebe en su escritorio. Si ya tenías las etapas 1 y 2 instaladas, salta a
-"Cómo actualizar tu copia local de Cosmo" más abajo (la memoria de la etapa 3
-no necesita instalar nada nuevo). Si empiezas de cero, sigue estos pasos.
+lo pruebe en su escritorio. Si ya tenías las etapas 1, 2 o 3 instaladas, salta a
+"Cómo actualizar tu copia local de Cosmo" más abajo (la memoria de la etapa 3 y
+las manos de la etapa 4 no necesitan instalar nada nuevo). Si empiezas de cero,
+sigue estos pasos.
 
 ### Paso 1. Abre la terminal y entra a la carpeta de Cosmo
 
@@ -334,6 +362,13 @@ paquetes nuevos ni claves. Guarda tus datos en
 cambiar algo (por ejemplo, dónde se guarda o cuántos datos recuerda), mira la
 sección "La memoria de Cosmo (`[memory]`)" más abajo.
 
+Las **manos de la etapa 4** también funcionan sin configurar nada: usan los
+programas típicos de Linux Mint (`gnome-calculator`, `firefox`, `rhythmbox` y
+`xed`) y buscan archivos en tu carpeta personal. Si tu computador no tiene
+alguno de esos programas (o usas otro navegador, por ejemplo Chrome o Brave),
+cámbialo en `[hands.apps]` de `config.toml`; mira "Las manos de Cosmo
+(`[hands]`)" más abajo.
+
 ### Paso 9. (Opcional) Abre Cosmo desde el menú de aplicaciones
 
 Mira la sección "Abrir Cosmo desde el menú de aplicaciones" más abajo. Después de
@@ -489,6 +524,136 @@ el valor por defecto y muestra un aviso en la ventana que empieza con `Aviso:`.
 También sirve decirle a Cosmo "olvida todo" o editar el archivo y borrar a mano
 lo que quieras.
 
+## Las manos de Cosmo (`[hands]`)
+
+Las manos de la etapa 4 son **locales y gratis**: no usan servicios nuevos ni
+internet. Cosmo solo puede hacer dos cosas: **abrir programas de tu lista
+permitida** y **buscar archivos por nombre** (solo lectura). Funciona **sin
+configurar nada**; si quieres cambiar algo, agrega o edita las secciones `[hands]`
+y `[hands.apps]` en `config.toml` (ya vienen en `config.example.toml`):
+
+```toml
+[hands]
+# Interruptor general. false = Cosmo no abre programas ni busca archivos.
+enabled = true
+
+# true = antes de abrir algo te pregunta "¿Abro ...? (sí o no)".
+confirm = true
+
+# Carpetas donde buscar archivos (solo lectura). ~ es tu carpeta personal.
+search_dirs = ["~"]
+
+# Cuántos resultados mostrar como máximo (1 a 50).
+max_results = 10
+
+# Tiempo máximo de búsqueda en segundos (0.5 a 30).
+search_timeout = 4.0
+
+[hands.apps]
+# Lista permitida: nombre para pedirlo = comando real de Linux Mint.
+calculadora = "gnome-calculator"
+navegador = "firefox"
+musica = "rhythmbox"
+editor = "xed"
+```
+
+| Opción en `[hands]` | Qué hace | Valor por defecto |
+|---|---|---|
+| `enabled` | Prende o apaga las manos (`false` = no abre programas ni busca archivos) | `true` |
+| `confirm` | Pide confirmación "sí o no" antes de abrir (`false` = abre sin preguntar) | `true` |
+| `search_dirs` | Carpetas donde busca archivos (lista entre corchetes; `~` es tu carpeta personal) | `["~"]` |
+| `max_results` | Cuántos resultados mostrar como máximo (entero de 1 a 50) | `10` |
+| `search_timeout` | Tiempo máximo de búsqueda en segundos (número de 0.5 a 30) | `4.0` |
+| `[hands.apps]` | Lista permitida: `nombre = "comando"`. Cosmo abre estos programas y ningún otro | `calculadora`, `navegador`, `musica`, `editor` |
+
+Guarda el archivo y cierra Cosmo de verdad (bandeja → **Salir**) para que tome
+los cambios. Si un valor de `[hands]` está mal escrito, Cosmo **no se cae**: usa
+el valor por defecto y muestra un aviso en la ventana que empieza con `Aviso:`.
+Si un comando tiene cosas raras como `;`, `|`, `&`, `>` o `$`, Cosmo lo ignora y
+avisa (nunca pasa por el shell).
+
+### Programas permitidos (`[hands.apps]`)
+
+Así vienen por defecto (los programas típicos de Linux Mint):
+
+| Nombre para pedirlo | Comando por defecto | Cómo lo puedes pedir |
+|---|---|---|
+| `calculadora` | `gnome-calculator` | "abre la calculadora" |
+| `navegador` | `firefox` | "abre el navegador" |
+| `musica` | `rhythmbox` | "pon música" o "abre el reproductor" |
+| `editor` | `xed` | "abre el editor de texto" |
+
+Para agregar otro programa, escríbelo debajo de `[hands.apps]`, por ejemplo
+`terminal = "gnome-terminal"` o `spotify = "spotify"`. Para cambiar el navegador
+por Chrome: `navegador = "google-chrome"`. Después podrás decir "abre terminal" o
+"abre spotify". Si un programa no está instalado, Cosmo te avisa al arrancar y
+tampoco lo abre: te dice cuál comando no encontró y que revises `[hands.apps]`.
+
+### Qué hace y qué NO hace
+
+- **Abrir un programa**: solo si está en `[hands.apps]`. Primero te pregunta
+  "¿Abro la calculadora? (sí o no)" (o el programa que sea). Si dices "sí" (o
+  "dale", "claro", "hazlo"), lo abre; si dices "no" (o "nel", "mejor no",
+  "cancela"), no hace nada. Si en vez de sí o no dices otra cosa, se cancela la
+  pregunta y seguimos conversando normal.
+- **Buscar archivos**: "busca el archivo del arriendo" busca en `search_dirs`
+  archivos cuyo nombre contenga "arriendo", sin importar mayúsculas ni tildes.
+  Muestra hasta `max_results` rutas y se detiene a los `search_timeout` segundos.
+  Es **solo lectura**: no abre, mueve ni borra nada, y por eso no pregunta. No
+  entra en carpetas ocultas (las que empiezan con punto).
+- **Lo que dice el cerebro**: el cerebro (Gemini u otro) no ejecuta nada. Cuando
+  le pides una acción, propone una herramienta (`ACCION: {...}`) y Cosmo la
+  valida con las mismas reglas (lista permitida, datos completos, confirmación).
+  Si el cerebro inventa una herramienta o un programa que no está en tu lista,
+  Cosmo te lo dice claro y no ejecuta nada.
+- **Lo que NO hace (todavía)**: cerrar programas, borrar o mover archivos, abrir
+  correo o enviar mensajes, ejecutar comandos de shell. Si se lo pides, te lo dice
+  con calma. El camino para correo y Windows está marcado en `cosmo/hands.py`
+  (notas de etapa 5 y `TODO_WINDOWS`).
+- Si las manos están apagadas (`enabled = false`), Cosmo sigue conversando,
+  recordando y con voz igual que antes, pero no abre nada ni busca archivos.
+
+## Cómo probar la etapa 4 (manos) en tu Linux
+
+Marca cada punto:
+
+- [ ] Escribe "abre la calculadora". Cosmo debe responder **"¿Abro la
+      calculadora? (sí o no)"** y todavía no debe abrir nada.
+- [ ] Escribe "no": Cosmo dice "Listo, no abrí la calculadora." y no se abre
+      nada.
+- [ ] Escribe otra vez "abre la calculadora" y luego "sí": se abre la
+      calculadora de verdad y Cosmo dice "Listo, abrí la calculadora.".
+- [ ] Escribe "abre el navegador" → "sí" y "abre el editor de texto" → "sí":
+      se abren tu navegador y tu editor.
+- [ ] Escribe "pon música" → "sí": se abre tu reproductor (Rhythmbox por
+      defecto).
+- [ ] Escribe "busca el archivo del arriendo" (o el nombre de un archivo que
+      tengas en tu carpeta personal): Cosmo muestra la ruta o dice que no lo
+      encontró. No borra ni cambia nada.
+- [ ] Haz lo mismo **hablando**: con **🎤 Hablar** o **Ctrl+Alt+V** di "abre la
+      calculadora" y luego "sí" (o "no"). Si la voz está activada, Cosmo lee la
+      pregunta y el resultado.
+- [ ] Pide algo que no está permitido, por ejemplo "abre spotify" (si no lo
+      agregaste): Cosmo dice que no está en la lista permitida y no abre nada.
+- [ ] Dile "me llamo Gabriel" y luego "¿qué recuerdas de mí?": la memoria sigue
+      funcionando igual que en la etapa 3.
+- [ ] (Opcional) Si tu navegador no es Firefox, agrega en `config.toml`,
+      debajo de `[hands.apps]`, `navegador = "google-chrome"` (o el que uses),
+      cierra Cosmo de verdad y vuelve a abrirlo. Prueba "abre el navegador".
+- [ ] (Opcional) Si quieres que no pregunte, pon `confirm = false` debajo de
+      `[hands]` y reinicia: abre directo. Vuelve a ponerlo en `true`.
+- [ ] (Opcional) Si quieres apagar las manos, pon `enabled = false` debajo de
+      `[hands]` y reinicia: "abre la calculadora" ya no abre nada; el chat, la
+      voz y la memoria siguen igual. Vuelve a ponerlo en `true`.
+
+Lo que **no** se pudo probar en la nube: abrir los programas reales de tu Linux
+Mint (en la nube no hay escritorio ni esos programas instalados). Allí sí se
+probó todo lo demás con las mismas reglas: comandos directos escritos y
+"hablados", confirmación sí/no, lista permitida, búsqueda real de archivos en
+carpetas temporales (con límites y tiempo), cerebro falso pidiendo acciones,
+ventana real de Qt sin pantalla y voz simulada. También se probó el lanzamiento
+real de un proceso permitido sin shell.
+
 ## Personalizar la apariencia de Cosmo (`config.toml`)
 
 Todo es **opcional**: si no escribes la sección `[ui]`, Cosmo se ve igual que
@@ -642,11 +807,14 @@ Cuando haya cambios nuevos en GitHub (por ejemplo, la etapa 3 con la memoria):
    git pull origin main
    ```
 
-4. **Etapa 3 (memoria):** no hay que instalar nada nuevo. La memoria usa solo
-   Python y guarda todo en `~/.local/share/cosmo/memory.json`, que se crea solo.
-   Si quieres cambiar algo (ruta del archivo, cuántos datos usar, apagarla),
-   agrega la sección `[memory]` del ejemplo "La memoria de Cosmo (`[memory]`)"
-   más abajo. Si no la agregas, funciona igual con los valores por defecto.
+4. **Etapa 3 (memoria) y etapa 4 (manos):** no hay que instalar nada nuevo.
+   La memoria usa solo Python y guarda todo en `~/.local/share/cosmo/memory.json`,
+   que se crea solo. Las manos usan los programas que ya tienes en Linux Mint.
+   Si quieres cambiar algo (ruta del archivo, cuántos datos usar, apagarla, o qué
+   programas puede abrir y en qué carpetas busca), agrega las secciones
+   `[memory]` y `[hands]` de los ejemplos "La memoria de Cosmo (`[memory]`)" y
+   "Las manos de Cosmo (`[hands]`)" más abajo. Si no las agregas, funciona igual
+   con los valores por defecto.
 
 5. Si vienes de la etapa 1 y todavía no tienes la voz, instala lo de la etapa 2
    (salta al paso 7 si ya la tienes):
@@ -737,6 +905,26 @@ Qué cubren:
   escritos y hablados (también sin cerebro y con voz), "olvida…" desde el chat,
   lo dictado por micrófono también se recuerda, memoria apagada y avisos sin
   caerse.
+- `tests/test_hands_config.py`: sección `[hands]` y `[hands.apps]`, valores por
+  defecto, todas las opciones, booleanos fáciles, comandos inválidos (con `;`,
+  `|`, `&`, `$`...) que se ignoran con aviso, límites y valores inválidos con
+  aviso en español.
+- `tests/test_hands.py`: manos con lanzador y `which` simulados: pedidos
+  directos ("abre la calculadora", "pon música", "busca el archivo del
+  arriendo"), lista permitida, confirmación sí/no (y que "no" no abra nada),
+  programa faltante o comando inválido, herramienta desconocida que no se
+  ejecuta, búsqueda real de archivos en carpetas temporales (tildes, límite de
+  resultados, tiempo máximo, ocultos), lectura de acciones `ACCION: {...}` del
+  cerebro, memoria apagada y avisos sin caerse.
+- `tests/test_hands_ui.py`: ventana real de Qt sin pantalla con manos: pregunta
+  de confirmación antes de abrir, "sí" abre y "no" no, búsqueda desde el chat,
+  pedidos escritos y hablados por micrófono, voz que lee la pregunta y el
+  resultado, cerebro falso que pide acciones (y que el JSON no se ve en el chat),
+  cerebro viejo sin manos que sigue funcionando, manos apagadas y convivencia
+  con memoria y voz.
+- `tests/test_brain_hands.py`: el cerebro (Gemini y OpenAI compatible) recibe la
+  lista de herramientas permitidas en el contexto, junto con la memoria, sin
+  repetirlas en el historial.
 - `tests/test_brain_memory.py`: el cerebro (Gemini y OpenAI compatible) mete los
   recuerdos en la personalidad, sin repetirlos en el historial y respetando el
   límite de tamaño.
@@ -751,8 +939,9 @@ Qué cubren:
   que la ventana aplique los colores, la letra, la transparencia y el tamaño de
   `[ui]` y muestre sus avisos.
 - `tests/test_app.py`: arranque completo aunque no haya bandeja, atajo ni voz,
-  y preparación de la memoria (apagada, activa, con archivo dañado y con falla
-  del motor sin tumbar la app).
+  preparación de la memoria (apagada, activa, con archivo dañado y con falla
+  del motor sin tumbar la app) y preparación de las manos (apagadas, activas,
+  con aviso si falta un programa y con falla del motor sin tumbar la app).
 
 Si te faltan las librerías gráficas del paso 2, las pruebas de interfaz se saltan
 solas y el resto corre igual.
@@ -764,13 +953,16 @@ la volvió a mostrar. Para la voz se usaron las librerías reales: el script
 faster-whisper transcribió ese audio. El atajo del micrófono con apretar/soltar
 también se probó sobre Xvfb. La memoria se probó con archivos reales en disco
 temporal: guardar, "reiniciar" (motor nuevo leyendo el mismo archivo),
-comandos de olvidar y archivo dañado.
+comandos de olvidar y archivo dañado. Las manos se probaron con un lanzador
+simulado y, además, con el lanzamiento real de un proceso permitido (sin shell);
+la búsqueda de archivos se probó con archivos reales en carpetas temporales.
 
 Lo que **no** se pudo probar en la nube y queda para tu PC: cómo se ve la ventana
 en tu escritorio, el ícono de la bandeja en tu panel, el atajo con tu teclado
 físico, una conversación con Gemini usando tu llave real, tu micrófono real y
-tus parlantes reales, y que Gemini de verdad use tus recuerdos al responder con
-los datos reales de tu archivo de memoria.
+tus parlantes reales, que Gemini de verdad use tus recuerdos al responder con
+los datos reales de tu archivo de memoria, y que se abran tus programas reales
+de Linux Mint (calculadora, navegador, Rhythmbox, editor) cuando dices "sí".
 
 ## Problemas comunes (Linux)
 
@@ -893,6 +1085,44 @@ los datos reales de tu archivo de memoria.
   `enabled = false` y reinicia Cosmo. Si además quieres borrar lo guardado:
   `rm ~/.local/share/cosmo/memory.json`.
 
+### De las manos (etapa 4)
+
+- **Aviso: "No encontré el programa … para abrir …".** Ese comando no está
+  instalado o se llama distinto en tu Linux Mint. Mira `[hands.apps]` en
+  `config.toml` y cambia el comando por el que sí tengas (por ejemplo,
+  `navegador = "google-chrome"` o `calculadora = "galculator"`). Para saber el
+  nombre real de un programa, abre la terminal y escribe `which nombre`, por
+  ejemplo `which firefox`.
+- **Aviso: el comando de "…" en `[hands.apps]` no es válido.** El comando tiene
+  caracteres que no se permiten (`;`, `|`, `&`, `>`, `<`, `$`, comillas mal
+  cerradas o está vacío). Escribe solo el nombre del programa y sus argumentos,
+  por ejemplo `calculadora = "gnome-calculator"`, y reinicia Cosmo.
+- **"No puedo abrir …: no está en la lista de programas permitidos".** Ese
+  programa no está en `[hands.apps]`. Agrégalo ahí con su comando real, cierra
+  Cosmo de verdad (bandeja → **Salir**) y vuelve a abrirlo.
+- **Digo "abre la calculadora" y no pasa nada.** Revisa que en `config.toml`,
+  debajo de `[hands]`, `enabled = true`. Si el comando no existe, Cosmo te lo
+  avisa en el chat. Si `confirm = true`, primero te pregunta "¿Abro la
+  calculadora? (sí o no)": responde "sí" (o "dale"); si dices "no", no hace
+  nada.
+- **Digo "pon música" y no abre mi reproductor.** Por defecto se usa Rhythmbox
+  (`musica = "rhythmbox"`). Si usas otro (Spotify, VLC, Audacious...), cámbialo
+  en `[hands.apps]`, por ejemplo `musica = "vlc"` o `musica = "spotify"`.
+- **La búsqueda no encuentra un archivo.** Solo busca en las carpetas de
+  `search_dirs` (por defecto tu carpeta personal `~`), no entra en carpetas
+  ocultas (las que empiezan con punto) y se detiene a los `search_timeout`
+  segundos. Prueba con una parte más corta del nombre o agrega la carpeta en
+  `search_dirs = ["~", "~/Descargas", "~/Documentos"]`.
+- **Aviso: "No encontré las carpetas de búsqueda".** Alguna carpeta de
+  `search_dirs` no existe. Corrige la ruta o vuelve a dejarla en `["~"]`.
+- **Digo "abre spotify" y Cosmo no lo reconoce o dice que no está permitido.**
+  Agrégalo en `[hands.apps]` (`spotify = "spotify"`), o pídelo como "abre
+  spotify" después de agregarlo. Si el cerebro no está conectado, los comandos
+  directos "abre …", "pon música" y "busca el archivo …" funcionan igual.
+- **No quiero que abra nada.** En `config.toml`, debajo de `[hands]`, pon
+  `enabled = false` y reinicia Cosmo. El chat, la voz y la memoria siguen
+  funcionando igual.
+
 ## Windows (para después)
 
 El código ya separa lo que cambia según el sistema, pero **en Windows no se ha
@@ -902,6 +1132,11 @@ probado**. Los puntos marcados con `TODO_WINDOWS` en el código son:
   instala solo fuera de Linux). Falta confirmar que Ctrl+Espacio llegue con la
   ventana escondida y con la app en segundo plano, y que el atajo del micrófono
   (mantener oprimido) funcione igual que en Linux.
+- Manos: abrir programas y buscar archivos usan rutas y comandos de Linux Mint.
+  En `cosmo/hands.py` está marcado `TODO_WINDOWS` en `_launch_process`: cuando
+  llegue esa etapa, hay que usar `os.startfile` o `subprocess` con
+  `CREATE_NEW_PROCESS_GROUP`, poner los comandos de Windows en `[hands.apps]` y
+  revisar las carpetas de `search_dirs`. Todavía no se ha probado en Windows.
 - Voz: `sounddevice`, `faster-whisper` y `piper-tts` también existen para
   Windows, pero **no se han probado** ahí. En Windows puede que `sounddevice`
   necesite instalar el instalador de PortAudio aparte; queda pendiente de
@@ -930,6 +1165,14 @@ probado**. Los puntos marcados con `TODO_WINDOWS` en el código son:
 - Los comandos "qué recuerdas de mí" y "olvida …" se responden en tu
   computador, sin llamar a la IA.
 - La memoria es gratis: no usa servicios nuevos, solo un archivo de texto local.
+- **Las manos son locales**: los programas se abren en tu computador con los
+  comandos de tu `[hands.apps]` y la búsqueda de archivos es solo lectura en tus
+  propias carpetas. Cosmo no ejecuta comandos de shell inventados por el cerebro
+  ni manda nada a ningún servicio nuevo.
+- Lo que le pides en el chat (por ejemplo "abre la calculadora" o "busca el
+  archivo del arriendo") se envía a la IA para que entienda la petición, igual
+  que cualquier mensaje; lo que se hace en el computador lo decide y lo ejecuta
+  Cosmo, en tu propio equipo, después de preguntarte.
 - **El audio nunca sale de tu computador**: la grabación del micrófono se pasa a
   texto con faster-whisper en tu propio equipo y la voz se genera con Piper
   también en tu equipo. Cosmo no guarda grabaciones en disco.
