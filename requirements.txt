@@ -8,3 +8,9 @@ Pillow>=10.0
 python-xlib>=0.33; sys_platform == "linux"
 # Atajo global en Windows y macOS (TODO_WINDOWS: falta probarlo en Windows)
 pynput>=1.7; sys_platform != "linux"
+
+# Voz (etapa 2): micrófono, transcripción local y voz local
+# sounddevice necesita además la librería del sistema PortAudio (libportaudio2).
+sounddevice>=0.4.6
+faster-whisper>=1.0
+piper-tts>=1.3

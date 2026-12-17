@@ -1,4 +1,4 @@
-# Configuración de Cosmo (etapa 1)
+# Configuración de Cosmo (etapas 1 y 2)
 #
 # 1. Copia este archivo y llámalo config.toml (en la misma carpeta).
 # 2. Escribe tu llave en api_key.
@@ -64,3 +64,47 @@ theme = "claro"
 # Tamaño inicial de la ventana (en píxeles).
 # window_width = 560
 # window_height = 640
+
+# ---------------------------------------------------------------------------
+# [voice] Voz de Cosmo (etapa 2): micrófono y voz de salida, todo local.
+#
+# Si no escribes esta sección, se usan estos mismos valores.
+# Si todavía no instalaste la voz y quieres apagar los avisos, pon enabled = false.
+# Para instalar la voz sigue los pasos del README.
+# ---------------------------------------------------------------------------
+[voice]
+# Interruptor general de la voz. false = Cosmo queda solo de texto.
+enabled = true
+
+# true = puedes hablarle por micrófono (botón 🎤 o atajo).
+input_enabled = true
+
+# true = Cosmo lee sus respuestas en voz alta (botón "Voz" para silenciarlo).
+output_enabled = true
+
+# Atajo para hablar por micrófono: mantenlo oprimido para grabar y suéltalo
+# para terminar. Deja hotkey = "" si no quieres atajo.
+hotkey = "ctrl+alt+v"
+
+# --- Entrada de voz: faster-whisper (local) ---
+# Tamaño del modelo: "tiny", "base", "small", "medium" o "large-v3".
+# "base" es un buen equilibrio; "small" entiende mejor pero es más lento.
+whisper_model = "base"
+# Carpeta donde se guardan los modelos (relativa a la carpeta de Cosmo).
+whisper_models_dir = "models/whisper"
+# Idioma del audio: "es" para español; "auto" para que lo adivine.
+whisper_language = "es"
+# Dónde corre el modelo: "cpu" (recomendado) o "cuda" (si tienes NVIDIA).
+whisper_device = "cpu"
+# Precisión en CPU: "int8" usa menos memoria y es más rápido.
+whisper_compute_type = "int8"
+
+# --- Salida de voz: Piper (local) ---
+# Ruta o nombre de la voz de Piper (.onnx). Si pones solo el nombre, se busca en
+# models/piper/. Voces en español: "es_MX-claude-high" (por defecto, español de
+# México), "es_MX-ald-medium" (voz de hombre) o "es_AR-daniela-high".
+# Después de descargar con bash descargar_voz.sh, aquí queda la ruta completa.
+piper_voice = "models/piper/es_MX-claude-high.onnx"
+# Velocidad de la voz: 1.0 es normal, menos de 1 más lento, más de 1 más rápido
+# (entre 0.5 y 2.0).
+piper_speed = 1.0
