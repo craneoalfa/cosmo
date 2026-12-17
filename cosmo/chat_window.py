@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from .brain import Brain, BrainError, Message
-from .config import MemoryConfig, UiConfig, VoiceConfig, contrast_text
+from .config import HandsConfig, MemoryConfig, UiConfig, VoiceConfig, contrast_text
+from .hands import looks_like_brain_action, parse_brain_action
 from .memory import MSG_MEMORY_DISABLED, parse_memory_command
 from .voice import Recording, VoiceError
 
@@ -102,6 +103,8 @@ class ChatWindow(QMainWindow):
         mic_hotkey_label: str = "",
         memory=None,
         memory_config: MemoryConfig | None = None,
+        hands=None,
+        hands_config: HandsConfig | None = None,
     ):
         super().__init__()
         self._brain = brain
@@ -134,6 +137,11 @@ class ChatWindow(QMainWindow):
         self._memory_config = memory_config or MemoryConfig(enabled=False)
         self._memory_active = bool(self._memory_config.enabled and self._memory is not None)
         self._memory_warned = False
+
+        # --- Manos (etapa 4) ---
+        self._hands = hands
+        self._hands_config = hands_config or HandsConfig(enabled=False)
+        self._hands_active = bool(self._hands_config.enabled and self._hands is not None)
 
         self.setWindowTitle("Cosmo")
         self.resize(self._ui.window_width, self._ui.window_height)
@@ -311,6 +319,16 @@ class ChatWindow(QMainWindow):
         self._input.clear()
         self._rendered.append(("user", text))
 
+        # Manos (etapa 4): confirmaciones ("sí"/"no") y pedidos directos como
+        # "abre la calculadora" o "busca el archivo del arriendo". Se atienden
+        # aquí mismo, sin gastar una llamada al cerebro y sin ejecutar nada sin
+        # validar la lista permitida.
+        if self._hands_active:
+            hands_reply = self._run_hands_text(text)
+            if hands_reply is not None:
+                self._finish_direct_reply(text, hands_reply)
+                return
+
         # Comandos de memoria ("qué recuerdas de mí", "olvida..."): se responden
         # aquí mismo, sin gastar una llamada al cerebro.
         if parse_memory_command(text) is not None:
@@ -333,6 +351,7 @@ class ChatWindow(QMainWindow):
         self._history.append(Message("user", text))
         self._remember_user_text(text)
         self._apply_memory_to_brain()
+        self._apply_hands_to_brain()
         self._pending_text = ""
         self._pending_error = None
         self._rendered.append(("assistant", ""))
@@ -348,6 +367,10 @@ class ChatWindow(QMainWindow):
 
     def _on_token(self, piece: str) -> None:
         self._pending_text += piece
+        # Si lo que llega parece una acción (ACCION: {...}), no se muestra en el
+        # chat mientras se completa: la ventana la valida y responde ella misma.
+        if self._hands_active and looks_like_brain_action(self._pending_text):
+            return
         self._rendered[-1] = ("assistant", self._pending_text)
         self._refresh_chat()
         self._status.setText("Cosmo está escribiendo…")
@@ -358,6 +381,15 @@ class ChatWindow(QMainWindow):
     def _on_finished(self) -> None:
         text = self._pending_text.strip()
         error = self._pending_error
+
+        # El cerebro puede pedir una acción ("ACCION: {...}"). La ventana la
+        # valida y responde; el marcador nunca se muestra en el chat.
+        if text and not error and self._hands_active:
+            request, cleaned = parse_brain_action(text)
+            if request is not None:
+                text = self._run_hands_action(request)
+            elif cleaned != text:
+                text = cleaned
 
         if text:
             self._rendered[-1] = ("assistant", text)
@@ -384,6 +416,48 @@ class ChatWindow(QMainWindow):
         if text and not error:
             self._remember_assistant_text(text)
             self._maybe_speak(text)
+
+    # ---------- Manos (etapa 4) ----------
+
+    def _run_hands_text(self, text: str) -> str | None:
+        """Atiende confirmaciones y pedidos directos. None = sigue su curso normal."""
+        if self._hands is None:
+            return None
+        try:
+            return self._hands.handle_user_text(text)
+        except Exception as exc:
+            return f"No pude hacer eso: {exc}"
+
+    def _run_hands_action(self, request) -> str:
+        """Valida y atiende una acción pedida por el cerebro."""
+        try:
+            return self._hands.request_action(request.tool, request.args)
+        except Exception as exc:
+            return f"No pude hacer eso: {exc}"
+
+    def _finish_direct_reply(self, user_text: str, reply: str) -> None:
+        """Muestra una respuesta de las manos (o de un comando) sin pasar por el cerebro."""
+        self._history.append(Message("user", user_text))
+        self._history.append(Message("assistant", reply))
+        self._rendered.append(("assistant", reply))
+        self._refresh_chat()
+        self._status.setText("Listo")
+        self._input.setFocus()
+        self._remember_user_text(user_text)
+        self._remember_assistant_text(reply)
+        self._maybe_speak(reply)
+
+    def _apply_hands_to_brain(self) -> None:
+        """Pasa al cerebro la lista de herramientas permitidas (si el cerebro la acepta)."""
+        if not self._hands_active or self._hands is None or self._brain is None:
+            return
+        setter = getattr(self._brain, "set_hands", None)
+        if not callable(setter):
+            return
+        try:
+            setter(self._hands.tool_description())
+        except Exception:
+            pass
 
     # ---------- Memoria (etapa 3) ----------
 
