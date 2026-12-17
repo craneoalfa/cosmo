@@ -321,6 +321,31 @@ class MemoryConfig:
     conversation_messages: int = 20
 
 
+# ---------- Manos (etapa 4) ----------
+
+# Programas permitidos por defecto, con los comandos reales de Linux Mint.
+# Se pueden cambiar en [hands.apps] de config.toml.
+DEFAULT_HANDS_APPS: dict[str, str] = {
+    "calculadora": "gnome-calculator",
+    "navegador": "firefox",
+    "musica": "rhythmbox",
+    "editor": "xed",
+}
+DEFAULT_HANDS_SEARCH_DIRS = ("~",)
+
+
+@dataclass(frozen=True)
+class HandsConfig:
+    """Manos de Cosmo (etapa 4): abrir programas permitidos y buscar archivos."""
+
+    enabled: bool = True
+    confirm: bool = True
+    apps: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_HANDS_APPS))
+    search_dirs: tuple[str, ...] = DEFAULT_HANDS_SEARCH_DIRS
+    max_results: int = 10
+    search_timeout: float = 4.0
+
+
 @dataclass(frozen=True)
 class AppConfig:
     brain: BrainConfig = field(default_factory=BrainConfig)
@@ -329,8 +354,9 @@ class AppConfig:
     ui: UiConfig = field(default_factory=UiConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
-    # Avisos de valores inválidos en [ui], [voice] o [memory]: la app sigue
-    # con los valores por defecto.
+    hands: HandsConfig = field(default_factory=HandsConfig)
+    # Avisos de valores inválidos en [ui], [voice], [memory] o [hands]: la app
+    # sigue con los valores por defecto.
     warnings: tuple[str, ...] = ()
 
 
@@ -711,13 +737,160 @@ def _parse_memory(memory_section: Any) -> tuple[MemoryConfig, list[str]]:
     return memory, warnings
 
 
+def _parse_hands(hands_section: Any) -> tuple[HandsConfig, list[str]]:
+    """Arma HandsConfig desde [hands] y devuelve (configuración, avisos en español).
+
+    Nunca lanza error: si un valor no sirve, usa el valor por defecto y deja un
+    aviso claro para Gabriel.
+    """
+    from .hands import split_command  # import local para evitar ciclos
+
+    warnings: list[str] = []
+    if hands_section is None:
+        hands_section = {}
+    if not isinstance(hands_section, dict):
+        warnings.append(
+            "La sección [hands] de config.toml no tiene el formato esperado. "
+            "Revisa que las opciones estén debajo de [hands]. Se usarán los valores por defecto."
+        )
+        hands_section = {}
+
+    defaults = HandsConfig()
+
+    def read_bool(key: str, default: bool) -> bool:
+        if key not in hands_section:
+            return default
+        raw = hands_section[key]
+        parsed = _parse_bool(raw)
+        if parsed is None:
+            warnings.append(
+                f'El valor "{raw}" de "{key}" en [hands] no es válido. '
+                f'Usa true o false (por ejemplo {key} = {"true" if default else "false"}). '
+                f'Se usará {"true" if default else "false"}.'
+            )
+            return default
+        return parsed
+
+    enabled = read_bool("enabled", defaults.enabled)
+    confirm = read_bool("confirm", defaults.confirm)
+
+    # --- Programas permitidos: [hands.apps] ---
+    apps: dict[str, str] = dict(defaults.apps)
+    if "apps" in hands_section:
+        raw_apps = hands_section["apps"]
+        if not isinstance(raw_apps, dict):
+            warnings.append(
+                'La opción "apps" de [hands] no es una tabla de programas. '
+                'Escríbela como una sección [hands.apps] con líneas tipo '
+                'calculadora = "gnome-calculator". Se usarán los programas por defecto.'
+            )
+        elif not raw_apps:
+            warnings.append(
+                "La sección [hands.apps] está vacía. Se usarán los programas por defecto "
+                "(calculadora, navegador, musica y editor)."
+            )
+        else:
+            parsed_apps: dict[str, str] = {}
+            for raw_name, raw_command in raw_apps.items():
+                name = str(raw_name).strip().lower()
+                if not name or not isinstance(raw_command, str) or not raw_command.strip():
+                    warnings.append(
+                        f'El programa "{raw_name}" de [hands.apps] no es válido: escribe '
+                        'nombre = "comando", por ejemplo calculadora = "gnome-calculator". '
+                        "Se ignorará."
+                    )
+                    continue
+                if split_command(raw_command) is None:
+                    warnings.append(
+                        f'El comando de "{name}" en [hands.apps] no es válido: "{raw_command}". '
+                        'Escribe solo el programa y sus argumentos, sin ; | & > < ni $. '
+                        "Se ignorará."
+                    )
+                    continue
+                parsed_apps[name] = raw_command.strip()
+            if parsed_apps:
+                apps = parsed_apps
+            else:
+                warnings.append(
+                    "No hay ningún programa válido en [hands.apps]. Se usarán los programas "
+                    "por defecto (calculadora, navegador, musica y editor)."
+                )
+
+    # --- Carpetas de búsqueda ---
+    search_dirs: tuple[str, ...] = defaults.search_dirs
+    if "search_dirs" in hands_section:
+        raw_dirs = hands_section["search_dirs"]
+        if isinstance(raw_dirs, str):
+            warnings.append(
+                'La opción "search_dirs" en [hands] debe ser una lista de carpetas entre '
+                'corchetes, por ejemplo search_dirs = ["~", "~/Descargas"]. '
+                'Se usará la carpeta personal ("~").'
+            )
+        elif not isinstance(raw_dirs, list):
+            warnings.append(
+                'La opción "search_dirs" en [hands] no es válida. '
+                'Usa una lista como search_dirs = ["~"]. Se usará la carpeta personal ("~").'
+            )
+        else:
+            clean_dirs: list[str] = []
+            for item in raw_dirs:
+                if not isinstance(item, str) or not item.strip():
+                    warnings.append(
+                        f'La carpeta "{item}" de "search_dirs" en [hands] no es válida. '
+                        "Se ignorará."
+                    )
+                    continue
+                clean_dirs.append(item.strip())
+            if clean_dirs:
+                search_dirs = tuple(clean_dirs)
+            else:
+                warnings.append(
+                    'No hay carpetas válidas en "search_dirs" de [hands]. '
+                    'Se usará la carpeta personal ("~").'
+                )
+
+    max_results = defaults.max_results
+    if "max_results" in hands_section:
+        raw_max = hands_section["max_results"]
+        parsed_max = _as_int(raw_max)
+        if parsed_max is None or not (1 <= parsed_max <= 50):
+            warnings.append(
+                f'El valor "{raw_max}" de "max_results" en [hands] no es válido. '
+                'Usa un número entero entre 1 y 50 (por ejemplo 10). Se usará 10.'
+            )
+        else:
+            max_results = parsed_max
+
+    search_timeout = defaults.search_timeout
+    if "search_timeout" in hands_section:
+        raw_timeout = hands_section["search_timeout"]
+        parsed_timeout = _as_float(raw_timeout)
+        if parsed_timeout is None or not (0.5 <= parsed_timeout <= 30.0):
+            warnings.append(
+                f'El valor "{raw_timeout}" de "search_timeout" en [hands] no es válido. '
+                'Usa un número entre 0.5 y 30 segundos (por ejemplo 4). Se usarán 4.0.'
+            )
+        else:
+            search_timeout = round(parsed_timeout, 2)
+
+    hands = HandsConfig(
+        enabled=enabled,
+        confirm=confirm,
+        apps=apps,
+        search_dirs=search_dirs,
+        max_results=max_results,
+        search_timeout=search_timeout,
+    )
+    return hands, warnings
+
+
 def load_config(path: Path | str | None = None) -> AppConfig:
     """Lee config.toml y devuelve la configuración.
 
     Lanza ConfigError con un mensaje claro en español si el archivo no existe,
     no se puede leer o tiene datos inválidos en [brain] o [app].
-    Los valores inválidos en [ui], [voice] o [memory] no lanzan error: se usa el
-    valor por defecto y el aviso queda en AppConfig.warnings.
+    Los valores inválidos en [ui], [voice], [memory] o [hands] no lanzan error:
+    se usa el valor por defecto y el aviso queda en AppConfig.warnings.
     """
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
 
@@ -768,6 +941,7 @@ def load_config(path: Path | str | None = None) -> AppConfig:
     ui, warnings = _parse_ui(data.get("ui"))
     voice, voice_warnings = _parse_voice(data.get("voice"))
     memory, memory_warnings = _parse_memory(data.get("memory"))
+    hands, hands_warnings = _parse_hands(data.get("hands"))
     return AppConfig(
         brain=brain,
         hotkey=hotkey,
@@ -775,5 +949,6 @@ def load_config(path: Path | str | None = None) -> AppConfig:
         ui=ui,
         voice=voice,
         memory=memory,
-        warnings=tuple(warnings + voice_warnings + memory_warnings),
+        hands=hands,
+        warnings=tuple(warnings + voice_warnings + memory_warnings + hands_warnings),
     )
