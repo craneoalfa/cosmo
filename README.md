@@ -2,16 +2,19 @@
 
 Asistente de escritorio por **Gabriel Ramírez** (Bogotá, Colombia). Habla en español
 de Colombia, informal, y vive en tu computador como una app más: queda en segundo
-plano, se abre con un atajo de teclado, conversa contigo por texto y, desde la
-etapa 2, también **te escucha y te responde con voz**.
+plano, se abre con un atajo de teclado, conversa contigo por texto, desde la
+etapa 2 **te escucha y te responde con voz** y, desde la etapa 3, **recuerda lo
+que le cuentas** aunque cierres y vuelvas a abrir Cosmo.
 
-> **Etapa actual: 2 de 4 — voz local (micrófono y voz de Cosmo).**
-> Ya puedes hablarle por micrófono, ver lo que dijiste como texto, recibir la
-> respuesta escrita y oírla en voz alta. Todo el audio se procesa en tu
-> computador. La memoria y las acciones en el computador vienen en las etapas
-> siguientes.
+> **Etapa actual: 3 de 4 — memoria local entre sesiones.**
+> Ya puedes contarle a Cosmo tu nombre, dónde vives, lo que te gusta y lo que
+> conversaron: al cerrar y volver a abrir, lo recuerda y lo usa al responder.
+> Puedes preguntarle "¿qué recuerdas de mí?" y pedirle "olvida …" cuando
+> quieras borrar algo. Todo queda en un archivo en tu propio computador. Las
+> acciones en el computador (abrir programas, música, correo) vienen en la etapa
+> siguiente.
 
-## Qué hace hoy (etapa 2)
+## Qué hace hoy (etapa 3)
 
 - Arranca y muestra una ventana de chat en español.
 - Queda en segundo plano con un ícono en la bandeja del sistema.
@@ -42,6 +45,29 @@ etapa 2, también **te escucha y te responde con voz**.
     texto.
   - Si no quieres usar la voz, pon `enabled = false` en `[voice]` (o no
     configures nada): el chat de texto sigue funcionando igual.
+- **Etapa 3 — memoria:**
+  - Guarda en un archivo local (por defecto `~/.local/share/cosmo/memory.json`,
+    fuera del repositorio) los datos importantes que le cuentas: tu nombre,
+    dónde vives, lo que te gusta o no, tu trabajo, tus mascotas, etc. Reconoce
+    frases como "me llamo Gabriel", "vivo en Bogotá", "me gusta el café",
+    "no me gusta el cilantro" o "recuerda que …".
+  - Guarda también los últimos mensajes de la conversación. Al volver a abrir
+    Cosmo, el chat muestra lo último que hablaron y el cerebro lo tiene en
+    cuenta.
+  - Al responder, el cerebro recibe un bloque corto con tus datos (con límite
+    de tamaño para no gastar tokens de más) y los usa cuando vienen al caso.
+  - Comandos que funcionan escribiendo **o hablando**:
+    - **"¿Qué recuerdas de mí?"** → Cosmo te muestra lo que tiene guardado.
+    - **"Olvida esto"** (o "olvídalo") → borra el último dato que guardó.
+    - **"Olvida <algo>"** (por ejemplo "olvida Bogotá" o "olvida mi nombre") →
+      borra los datos y mensajes que hablen de eso, y te dice exactamente qué
+      borró.
+    - **"Olvida todo"** → borra todos los datos y la conversación guardada.
+  - La memoria se configura en `[memory]` de `config.toml` (se puede apagar,
+    cambiar la ruta del archivo, cuántos datos usar y cuántos mensajes
+    recordar). Si no configuras nada, funciona igual.
+  - Si el archivo de memoria está dañado o no se puede guardar, Cosmo **no se
+    cae**: muestra un aviso claro en el chat y sigues conversando.
 
 ## Lo que viene
 
@@ -49,7 +75,7 @@ etapa 2, también **te escucha y te responde con voz**.
 |---|---|---|
 | 1 | App base: ventana, bandeja, atajo, cerebro por API y personalización `[ui]` | ✅ Hecha (falta probarla en tu Linux) |
 | 2 | Voz: micrófono (faster-whisper) y voz de Cosmo (Piper), todo local | ✅ Hecha (falta probarla con tu micrófono y tus parlantes) |
-| 3 | Memoria en un archivo local entre sesiones | ⏳ Pendiente |
+| 3 | Memoria en un archivo local entre sesiones | ✅ Hecha (falta probarla en tu Linux) |
 | 4 | Manos: abrir programas, buscar archivos, música, correo | ⏳ Pendiente |
 
 ## Estructura del proyecto
@@ -60,8 +86,9 @@ cosmo/
   app.py           Arma todo: cerebro + ventana + bandeja + atajos + voz
   brain.py         Cerebro: Gemini (google-genai) u OpenAI compatible
   chat_window.py   Ventana de chat en español (PySide6), micrófono y botón de voz
-  config.py        Lectura de config.toml ([app], [brain], [ui], [voice]) y avisos
+  config.py        Lectura de config.toml ([app], [brain], [ui], [voice], [memory]) y avisos
   hotkey.py        Atajo global (Linux X11 con python-xlib; Windows con pynput)
+  memory.py        Memoria local: guarda datos y conversación en un JSON, comandos "olvida..."
   persona.py       Personalidad de Cosmo (español de Colombia, informal)
   tray.py          Ícono de la bandeja (pystray + Pillow)
   voice.py         Voz local: micrófono (sounddevice), faster-whisper y Piper
@@ -72,14 +99,17 @@ config.example.toml  Plantilla de configuración. Cópiala como config.toml
 packaging/         Plantilla cosmo.desktop y el ícono cosmo.svg
 models/            Modelos de voz descargados (NO se sube a GitHub)
 tests/             Pruebas automáticas
+~/.local/share/cosmo/memory.json   Tu memoria (datos y conversación). Vive en tu carpeta
+                                   personal, NO dentro del repo ni en GitHub.
 legacy/            Prototipo viejo (Flask + Hugging Face). NO se toca
 ```
 
-## Instalación en Linux Mint (etapas 1 y 2)
+## Instalación en Linux Mint (etapas 1, 2 y 3)
 
 Probado en la nube sobre Linux con paquetes de Ubuntu 24.04. Falta que Gabriel
-lo pruebe en su escritorio. Si ya tenías la etapa 1 instalada, salta al paso 5
-de "Actualizar" más abajo o sigue estos pasos desde el 2.
+lo pruebe en su escritorio. Si ya tenías las etapas 1 y 2 instaladas, salta a
+"Cómo actualizar tu copia local de Cosmo" más abajo (la memoria de la etapa 3
+no necesita instalar nada nuevo). Si empiezas de cero, sigue estos pasos.
 
 ### Paso 1. Abre la terminal y entra a la carpeta de Cosmo
 
@@ -298,6 +328,12 @@ Si ves avisos que empiezan con `Aviso:` sobre la voz, léelos: te dicen qué fal
 (por ejemplo, descargar el modelo o instalar `libportaudio2`). El chat de texto
 funciona igual.
 
+La **memoria de la etapa 3** ya funciona sin hacer nada más: no necesita
+paquetes nuevos ni claves. Guarda tus datos en
+`~/.local/share/cosmo/memory.json` (se crea sola la primera vez). Si quieres
+cambiar algo (por ejemplo, dónde se guarda o cuántos datos recuerda), mira la
+sección "La memoria de Cosmo (`[memory]`)" más abajo.
+
 ### Paso 9. (Opcional) Abre Cosmo desde el menú de aplicaciones
 
 Mira la sección "Abrir Cosmo desde el menú de aplicaciones" más abajo. Después de
@@ -305,6 +341,9 @@ actualizar a la etapa 2 conviene repetir `bash instalar_cosmo.sh` solo si
 cambiaste la carpeta de Cosmo; si no, el acceso del menú sigue sirviendo.
 
 ## Cómo probar la etapa 2 (voz) en tu Linux
+
+> Si ya probaste la voz cuando salió la etapa 2, puedes saltar a "Cómo probar la
+> etapa 3 (memoria)".
 
 Marca cada punto:
 
@@ -342,6 +381,113 @@ Lo que **no** se pudo probar en la nube y queda para tu PC: el micrófono real,
 los parlantes reales y la voz con tu acento. En la nube se probó con las
 librerías reales: se descargaron los modelos con `descargar_voz.sh`, Piper
 generó audio en español y faster-whisper transcribió ese audio correctamente.
+
+## Cómo probar la etapa 3 (memoria) en tu Linux
+
+Marca cada punto:
+
+- [ ] Abre Cosmo y cuéntale algo: escribe "me llamo Gabriel y vivo en Bogotá"
+      y pulsa Enviar (o dilo con el micrófono).
+- [ ] Escribe **"¿qué recuerdas de mí?"**. Cosmo debe responder con una lista
+      como "• Me llamo Gabriel" y "• Vivo en Bogotá", sin gastar una llamada a
+      Gemini.
+- [ ] Cierra Cosmo de verdad (bandeja → **Salir**) y vuelve a abrirlo. El chat
+      debe mostrar lo último que hablaron antes de cerrar.
+- [ ] Pregúntale algo que use lo que le contaste, por ejemplo "¿dónde vivo?" o
+      "¿cómo me llamo?": debe responder usando tus datos ("Vives en Bogotá",
+      "Te llamas Gabriel").
+- [ ] Cuéntale un gusto ("me gusta el café") y luego dile "olvida Bogotá".
+      Cosmo responde **qué** borró y qué dejó; "¿qué recuerdas de mí?" ya no
+      debe mostrar Bogotá, pero sí el café.
+- [ ] Dile "olvida esto": borra el último dato guardado y te dice cuál fue.
+- [ ] Dile "olvida algo que nunca te conté" (por ejemplo "olvida mi
+      cumpleaños" si no se lo has dicho): responde que no encontró nada y que
+      **no borró nada**.
+- [ ] Dile "olvida todo" y luego "¿qué recuerdas de mí?": debe decir que
+      todavía no tiene datos guardados.
+- [ ] (Opcional) Mira tu archivo de memoria en la terminal:
+      `cat ~/.local/share/cosmo/memory.json`. Ahí están tus datos y la
+      conversación reciente, en texto normal.
+- [ ] (Opcional) Apaga la memoria: en `config.toml`, debajo de `[memory]`, pon
+      `enabled = false`, cierra Cosmo de verdad y vuelve a abrirlo. Ya no
+      retoma la conversación vieja, no guarda nada nuevo y, si dices "¿qué
+      recuerdas de mí?", te avisa que la memoria está apagada. Vuelve a
+      ponerlo en `true`.
+- [ ] (Opcional) Daña a propósito el archivo de memoria (por ejemplo con
+      `echo "{dañado" > ~/.local/share/cosmo/memory.json`) y abre Cosmo: verás
+      un `Aviso:` claro, se guarda una copia en `memory.json.bak` y Cosmo sigue
+      funcionando con una memoria nueva.
+
+## La memoria de Cosmo (`[memory]`)
+
+La memoria de la etapa 3 es **local y gratis**: no usa servicios nuevos ni
+internet, solo un archivo de texto en tu computador. Funciona **sin configurar
+nada**; si quieres cambiar algo, agrega o edita la sección `[memory]` en
+`config.toml` (ya viene en `config.example.toml`):
+
+```toml
+[memory]
+# Interruptor general. false = Cosmo no guarda ni usa recuerdos.
+enabled = true
+
+# Dónde se guarda la memoria. ~ es tu carpeta personal.
+path = "~/.local/share/cosmo/memory.json"
+
+# Cuántos datos importantes guardar (y como máximo usar al responder).
+max_facts = 40
+
+# Límite de caracteres del bloque de memoria que se le manda al cerebro.
+max_context_chars = 1200
+
+# Cuántos mensajes recientes de la conversación recordar al abrir Cosmo.
+# Usa 0 si solo quieres que recuerde los datos importantes.
+conversation_messages = 20
+```
+
+| Opción en `[memory]` | Qué hace | Valor por defecto |
+|---|---|---|
+| `enabled` | Prende o apaga toda la memoria (`false` = no guarda ni usa nada) | `true` |
+| `path` | Dónde se guarda el archivo (`~` es tu carpeta personal; las rutas relativas se toman desde la carpeta de Cosmo) | `"~/.local/share/cosmo/memory.json"` |
+| `max_facts` | Cuántos datos importantes guardar y usar (entero de 1 a 500) | `40` |
+| `max_context_chars` | Tamaño máximo del bloque de recuerdos que se le manda al cerebro (entero de 100 a 8000) | `1200` |
+| `conversation_messages` | Cuántos mensajes recientes de la conversación recordar (entero de 0 a 200; `0` = no guardar conversación) | `20` |
+
+Guarda el archivo y cierra Cosmo de verdad (bandeja → **Salir**) para que tome
+los cambios. Si un valor de `[memory]` está mal escrito, Cosmo **no se cae**: usa
+el valor por defecto y muestra un aviso en la ventana que empieza con `Aviso:`.
+
+### Qué guarda y cómo lo usa
+
+- **Datos importantes**: cuando le cuentas algo sobre ti ("me llamo Gabriel",
+  "vivo en Bogotá", "me gusta el café", "no me gusta el cilantro", "trabajo
+  en …", "mi perro se llama Toby", "recuerda que …"), lo anota. No guarda
+  charla normal como "hola" o "cuéntame un chiste".
+- **Conversación reciente**: guarda los últimos 20 mensajes (tuyos y de
+  Cosmo). Al volver a abrir, aparecen en el chat y el cerebro los tiene en
+  cuenta, como si nunca hubieras cerrado.
+- **Al responder**: antes de cada mensaje, Cosmo le agrega al cerebro un bloque
+  corto que empieza con "Memoria de Cosmo: datos que Gabriel te contó antes…"
+  con tus datos más recientes, respetando `max_context_chars`. Si no hay datos
+  guardados, no se agrega nada.
+- **Comandos de memoria** (funcionan escribiendo o hablando; se responden en
+  Cosmo mismo, sin llamar a Gemini):
+
+  | Lo que dices | Qué hace |
+  |---|---|
+  | "¿Qué recuerdas de mí?" | Muestra tus datos guardados y cuántos mensajes de conversación recuerda |
+  | "Olvida esto" / "Olvídalo" | Borra el último dato guardado y te dice cuál fue |
+  | "Olvida Bogotá" / "Olvida mi nombre" / "Olvida que vivo en Bogotá" | Borra los datos y los mensajes que hablen de eso, y te dice exactamente qué borró. Si no encuentra nada, no borra nada y te lo dice |
+  | "Olvida todo" / "Borra toda mi memoria" | Borra todos los datos y la conversación guardada |
+
+### Si quieres borrar la memoria a mano
+
+1. Abre la terminal.
+2. Mira el archivo (opcional): `cat ~/.local/share/cosmo/memory.json`.
+3. Bórralo con: `rm ~/.local/share/cosmo/memory.json`.
+4. Vuelve a abrir Cosmo: empieza de cero, como si fuera la primera vez.
+
+También sirve decirle a Cosmo "olvida todo" o editar el archivo y borrar a mano
+lo que quieras.
 
 ## Personalizar la apariencia de Cosmo (`config.toml`)
 
@@ -486,7 +632,7 @@ clic, sin escribir comandos cada vez.
 
 ## Cómo actualizar tu copia local de Cosmo
 
-Cuando haya cambios nuevos en GitHub (por ejemplo, la etapa 2 con la voz):
+Cuando haya cambios nuevos en GitHub (por ejemplo, la etapa 3 con la memoria):
 
 1. Abre la terminal.
 2. Entra a la carpeta de Cosmo: `cd ~/cosmo` (o la tuya).
@@ -496,38 +642,37 @@ Cuando haya cambios nuevos en GitHub (por ejemplo, la etapa 2 con la voz):
    git pull origin main
    ```
 
-4. Instala las librerías nuevas del sistema (la de sonido, PortAudio):
+4. **Etapa 3 (memoria):** no hay que instalar nada nuevo. La memoria usa solo
+   Python y guarda todo en `~/.local/share/cosmo/memory.json`, que se crea solo.
+   Si quieres cambiar algo (ruta del archivo, cuántos datos usar, apagarla),
+   agrega la sección `[memory]` del ejemplo "La memoria de Cosmo (`[memory]`)"
+   más abajo. Si no la agregas, funciona igual con los valores por defecto.
+
+5. Si vienes de la etapa 1 y todavía no tienes la voz, instala lo de la etapa 2
+   (salta al paso 7 si ya la tienes):
 
    ```bash
    sudo apt install -y libportaudio2 portaudio19-dev
-   ```
-
-5. Instala los paquetes nuevos de Python (faster-whisper, piper-tts y
-   sounddevice):
-
-   ```bash
    .venv/bin/pip install -r requirements.txt
-   ```
-
-   Puede tardar varios minutos.
-
-6. Descarga los modelos de voz (solo la primera vez, unos 200 MB en total):
-
-   ```bash
    bash descargar_voz.sh
    ```
 
-7. Abre tu `config.toml` y agrega la sección `[voice]` del paso 6 de la
-   instalación (si no la agregas, Cosmo usa esos mismos valores por defecto).
-   Tu llave, tus colores de `[ui]` y tu atajo de `[app]` no se tocan con
-   `git pull`.
+   Y agrega la sección `[voice]` del paso 6 de la instalación a tu
+   `config.toml` (si no la agregas, Cosmo usa esos mismos valores por defecto).
+   Puede tardar varios minutos.
+
+6. Tu llave, tus colores de `[ui]`, tu atajo de `[app]` y tu memoria no se tocan
+   con `git pull`.
+
+7. Si no quieres la voz, pon `enabled = false` en `[voice]`. Si no quieres la
+   memoria, pon `enabled = false` en `[memory]`.
 
 8. Cierra Cosmo de verdad desde la bandeja (**Salir**) y vuelve a abrirlo, ya sea
    con `.venv/bin/python main.py` o desde el menú de aplicaciones.
 
-9. Si no quieres la voz, pon `enabled = false` en `[voice]`. Si ya tenías el
-   acceso en el menú, no hace falta repetirlo (salvo que hayas movido la
-   carpeta).
+9. Si ya tenías el acceso en el menú, no hace falta repetirlo (salvo que hayas
+   movido la carpeta). Prueba la memoria con la lista de "Cómo probar la etapa
+   3 (memoria)" más arriba.
 
 ## Cómo probar la etapa 1 en tu Linux
 
@@ -577,6 +722,24 @@ Qué cubren:
   atajo de mantener oprimido, interruptor de voz para silenciar, "No entendí",
   errores de micrófono/transcripción/voz como aviso sin caerse, voz apagada sin
   botones, y cancelar la grabación al cerrar.
+- `tests/test_memory_config.py`: sección `[memory]`, valores por defecto, todas
+  las opciones, booleanos fáciles (`"sí"`/`"no"`), límites válidos y valores
+  inválidos con aviso en español y valor por defecto.
+- `tests/test_memory.py`: memoria local con archivos temporales: extraer datos
+  de frases como "me llamo Gabriel y vivo en Bogotá", guardar y recuperar tras
+  un reinicio simulado, límites (`max_facts`, `max_context_chars`,
+  `conversation_messages`), contexto corto para el cerebro, comandos "qué
+  recuerdas de mí", "olvida esto", "olvida <algo>" (solo lo que coincide) y
+  "olvida todo", memoria apagada, archivo dañado con respaldo `.bak` y avisos
+  claros cuando no se puede leer o guardar.
+- `tests/test_memory_ui.py`: ventana real de Qt sin pantalla con memoria: retomar
+  la conversación tras reiniciar, pasar los recuerdos al cerebro, comandos
+  escritos y hablados (también sin cerebro y con voz), "olvida…" desde el chat,
+  lo dictado por micrófono también se recuerda, memoria apagada y avisos sin
+  caerse.
+- `tests/test_brain_memory.py`: el cerebro (Gemini y OpenAI compatible) mete los
+  recuerdos en la personalidad, sin repetirlos en el historial y respetando el
+  límite de tamaño.
 - `tests/test_brain.py`: los SDK reales de **google-genai** y **openai** hablando
   por HTTP con un servidor local falso (roles del historial, personalidad,
   encabezado de la llave, respuesta por pedazos, errores 401/429/red).
@@ -587,7 +750,9 @@ Qué cubren:
   llave faltante, esconderse en la bandeja, no interpretar el texto como HTML y
   que la ventana aplique los colores, la letra, la transparencia y el tamaño de
   `[ui]` y muestre sus avisos.
-- `tests/test_app.py`: arranque completo aunque no haya bandeja, atajo ni voz.
+- `tests/test_app.py`: arranque completo aunque no haya bandeja, atajo ni voz,
+  y preparación de la memoria (apagada, activa, con archivo dañado y con falla
+  del motor sin tumbar la app).
 
 Si te faltan las librerías gráficas del paso 2, las pruebas de interfaz se saltan
 solas y el resto corre igual.
@@ -597,12 +762,15 @@ arrancó, se vio la ventana "Cosmo" y el atajo **Ctrl+Espacio** real la escondi�
 la volvió a mostrar. Para la voz se usaron las librerías reales: el script
 `descargar_voz.sh` bajó los modelos, Piper generó audio en español y
 faster-whisper transcribió ese audio. El atajo del micrófono con apretar/soltar
-también se probó sobre Xvfb.
+también se probó sobre Xvfb. La memoria se probó con archivos reales en disco
+temporal: guardar, "reiniciar" (motor nuevo leyendo el mismo archivo),
+comandos de olvidar y archivo dañado.
 
 Lo que **no** se pudo probar en la nube y queda para tu PC: cómo se ve la ventana
 en tu escritorio, el ícono de la bandeja en tu panel, el atajo con tu teclado
 físico, una conversación con Gemini usando tu llave real, tu micrófono real y
-tus parlantes reales.
+tus parlantes reales, y que Gemini de verdad use tus recuerdos al responder con
+los datos reales de tu archivo de memoria.
 
 ## Problemas comunes (Linux)
 
@@ -685,6 +853,46 @@ tus parlantes reales.
 - **No quiero voz.** En `config.toml`, debajo de `[voice]`, pon
   `enabled = false` y reinicia Cosmo.
 
+### De la memoria (etapa 3)
+
+- **Cosmo no recuerda lo de antes.** Revisa en `config.toml`, debajo de
+  `[memory]`, que `enabled = true` y que `path` sea una ruta válida (por defecto
+  `~/.local/share/cosmo/memory.json`). Cierra Cosmo de verdad (bandeja →
+  **Salir**) y vuelve a abrirlo. Si al abrir aparece un `Aviso:` de la memoria,
+  léelo: te dice qué archivo o carpeta falló.
+- **¿Dónde está guardado lo que Cosmo recuerda?** En
+  `~/.local/share/cosmo/memory.json`. Para verlo:
+  `cat ~/.local/share/cosmo/memory.json`. Para abrir la carpeta:
+  `xdg-open ~/.local/share/cosmo/`.
+- **Aviso: "No pude leer mi memoria … porque el archivo estaba dañado".** El
+  archivo se dañó (por ejemplo, se apagó el computador justo al guardar). Cosmo
+  guardó una copia en `~/.local/share/cosmo/memory.json.bak` y empezó una
+  memoria nueva; puedes seguir usándolo. Si quieres recuperar algo de la copia,
+  ábrela con un editor de texto y copia los datos a mano.
+- **Aviso: "No pude guardar tu memoria en …".** La carpeta de `path` no existe y
+  no se pudo crear, o no tienes permiso de escritura, o el disco está lleno.
+  Revisa el valor de `path` en `[memory]` (por ejemplo, vuelve a dejarlo en
+  `"~/.local/share/cosmo/memory.json"`), revisa permisos de la carpeta con
+  `ls -ld ~/.local/share/cosmo` y espacio con `df -h`. Mientras tanto Cosmo
+  conversa normal, solo que no guarda en disco.
+- **Dijo "olvida …" y no borró lo que yo quería.** Pide primero "¿qué
+  recuerdas de mí?" para ver el texto exacto guardado y usa una palabra clave de
+  ese texto (por ejemplo, "olvida Bogotá" o "olvida mi nombre"). Si quieres
+  borrar todo, di "olvida todo". También puedes abrir el archivo, borrar la
+  línea a mano y cerrar Cosmo con **Salir** antes de editarlo.
+- **Dile algo y no lo guarda.** Cosmo guarda frases como "me llamo …", "vivo
+  en …", "soy de …", "me gusta …", "no me gusta …", "tengo … años",
+  "trabajo en …", "estudio …", "mi perro/gato se llama …" y cualquier cosa que
+  empiece con "recuerda que …". La charla normal no se guarda como dato. Si
+  quieres asegurarte, empieza la frase con "recuerda que …".
+- **Se está gastando muchos tokens con la memoria.** Baja `max_facts` (por
+  ejemplo a 15) o `max_context_chars` (por ejemplo a 600), o baja
+  `conversation_messages` (por ejemplo a 8; con `0` no retoma la conversación
+  vieja, solo los datos). Cierra y vuelve a abrir Cosmo.
+- **No quiero memoria.** En `config.toml`, debajo de `[memory]`, pon
+  `enabled = false` y reinicia Cosmo. Si además quieres borrar lo guardado:
+  `rm ~/.local/share/cosmo/memory.json`.
+
 ## Windows (para después)
 
 El código ya separa lo que cambia según el sistema, pero **en Windows no se ha
@@ -709,12 +917,24 @@ probado**. Los puntos marcados con `TODO_WINDOWS` en el código son:
 
 - Lo que escribes en el chat (y lo que dices por micrófono, ya pasado a texto) se
   envía al proveedor de IA que elijas (Gemini por defecto) para que te responda.
+- **La memoria es local**: tus datos importantes y los últimos mensajes de la
+  conversación se guardan en `~/.local/share/cosmo/memory.json`, en tu propio
+  computador. Ese archivo **no** está en GitHub ni se sube con `git pull`/`git
+  push` (vive fuera del repositorio y además `memory.json` está en `.gitignore`
+  por si acaso).
+- Los recuerdos que Cosmo usa para responder (el bloque corto "Memoria de
+  Cosmo…") y el historial de la conversación **sí se envían al proveedor de IA**
+  cuando le escribes, igual que tus mensajes, porque son parte del contexto que
+  necesita para responder. Si quieres que no se envíen, dilo con "olvida …" o
+  pon `enabled = false` en `[memory]`.
+- Los comandos "qué recuerdas de mí" y "olvida …" se responden en tu
+  computador, sin llamar a la IA.
+- La memoria es gratis: no usa servicios nuevos, solo un archivo de texto local.
 - **El audio nunca sale de tu computador**: la grabación del micrófono se pasa a
   texto con faster-whisper en tu propio equipo y la voz se genera con Piper
   también en tu equipo. Cosmo no guarda grabaciones en disco.
 - Los modelos de voz se descargan una vez desde Hugging Face (faster-whisper y
   las voces oficiales de Piper) y después se usan sin internet.
-- No se guarda nada más en disco todavía: la memoria llega en la etapa 3.
 - `config.toml` con tu llave está en `.gitignore`. No lo subas nunca.
 
 ## Carpeta `legacy/`
