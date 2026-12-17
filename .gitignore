@@ -11,3 +11,9 @@ venv/
 
 # Modelos locales de voz (etapa 2): se descargan con bash descargar_voz.sh
 models/
+
+# Memoria local de Cosmo (etapa 3): normalmente vive en ~/.local/share/cosmo/
+# (fuera del repo). Se ignora por si acaso alguien la guarda dentro de la carpeta.
+memory.json
+memory.json.bak
+memory.json.tmp

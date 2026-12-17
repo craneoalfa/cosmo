@@ -1,4 +1,4 @@
-# Configuración de Cosmo (etapas 1 y 2)
+# Configuración de Cosmo (etapas 1, 2 y 3)
 #
 # 1. Copia este archivo y llámalo config.toml (en la misma carpeta).
 # 2. Escribe tu llave en api_key.
@@ -108,3 +108,30 @@ piper_voice = "models/piper/es_MX-claude-high.onnx"
 # Velocidad de la voz: 1.0 es normal, menos de 1 más lento, más de 1 más rápido
 # (entre 0.5 y 2.0).
 piper_speed = 1.0
+
+# ---------------------------------------------------------------------------
+# [memory] Memoria de Cosmo (etapa 3): recuerda entre sesiones.
+#
+# Si no escribes esta sección, se usan estos mismos valores.
+# Todo queda en tu computador, en un archivo de texto local (JSON).
+# Nada de esto se sube a GitHub.
+# ---------------------------------------------------------------------------
+[memory]
+# Interruptor general. false = Cosmo no guarda ni usa recuerdos.
+enabled = true
+
+# Dónde se guarda la memoria. ~ es tu carpeta personal (tu usuario de Linux).
+# Puedes cambiarlo por otra carpeta; las rutas relativas se toman desde la
+# carpeta de Cosmo (donde está main.py).
+path = "~/.local/share/cosmo/memory.json"
+
+# Cuántos datos importantes guardar (y como máximo usar al responder).
+max_facts = 40
+
+# Límite de caracteres del bloque de memoria que se le manda al cerebro
+# (para no gastar tokens de más).
+max_context_chars = 1200
+
+# Cuántos mensajes recientes de la conversación recordar al volver a abrir
+# Cosmo. Usa 0 si solo quieres que recuerde los datos importantes.
+conversation_messages = 20
