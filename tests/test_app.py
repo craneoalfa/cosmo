@@ -134,3 +134,104 @@ def test_prepare_voice_si_el_motor_falla_sigue_solo_texto(monkeypatch):
     assert len(notices) == 1
     assert "sin audio" in notices[0]
     assert "texto" in notices[0]
+
+
+def test_prepare_memory_sin_config_queda_apagada():
+    from cosmo.config import MemoryConfig
+
+    memory, cfg, notices = app_module._prepare_memory(None)
+    assert memory is None
+    assert cfg == MemoryConfig(enabled=False)
+    assert notices == []
+
+
+def test_prepare_memory_desactivada_no_crea_motor(monkeypatch):
+    from cosmo.config import MemoryConfig
+
+    cfg = AppConfig(memory=MemoryConfig(enabled=False))
+
+    def no_llamar(c):
+        raise AssertionError("no debía crear el motor de memoria")
+
+    monkeypatch.setattr(app_module, "MemoryEngine", no_llamar)
+    memory, memory_cfg, notices = app_module._prepare_memory(cfg)
+    assert memory is None
+    assert memory_cfg.enabled is False
+    assert notices == []
+
+
+def test_prepare_memory_activa_crea_motor_y_devuelve_avisos(tmp_path):
+    from cosmo.config import MemoryConfig
+    from cosmo.memory import MemoryEngine
+
+    ruta = tmp_path / "memory.json"
+    ruta.write_text("{dañado", encoding="utf-8")
+    cfg = AppConfig(memory=MemoryConfig(path=str(ruta)))
+    memory, memory_cfg, notices = app_module._prepare_memory(cfg)
+    assert isinstance(memory, MemoryEngine)
+    assert memory_cfg.enabled is True
+    assert len(notices) == 1
+    assert "dañado" in notices[0]
+
+
+def test_prepare_memory_activa_sin_archivo_crea_la_carpeta(tmp_path):
+    from cosmo.config import MemoryConfig
+
+    ruta = tmp_path / "cosmo" / "memory.json"
+    cfg = AppConfig(memory=MemoryConfig(path=str(ruta)))
+    memory, memory_cfg, notices = app_module._prepare_memory(cfg)
+    assert memory is not None
+    assert memory_cfg.enabled is True
+    assert notices == []
+    assert ruta.parent.is_dir()
+    assert not ruta.exists()  # no crea archivo hasta que haya algo que recordar
+
+
+def test_prepare_memory_si_el_motor_falla_sigue_sin_recordar(monkeypatch):
+    from cosmo.config import MemoryConfig
+
+    def revienta(config):
+        raise RuntimeError("disco sin espacio")
+
+    monkeypatch.setattr(app_module, "MemoryEngine", revienta)
+    cfg = AppConfig(memory=MemoryConfig())
+    memory, memory_cfg, notices = app_module._prepare_memory(cfg)
+    assert memory is None
+    assert memory_cfg.enabled is False
+    assert len(notices) == 1
+    assert "disco sin espacio" in notices[0]
+    assert "sin recordar" in notices[0]
+
+
+def test_main_con_memoria_activa_arranca_y_cierra(qapp, monkeypatch, capsys, tmp_path):
+    """La app real arranca con [memory] activa y avisa si el archivo estaba dañado."""
+    from cosmo.config import AppConfig, BrainConfig, MemoryConfig, VoiceConfig
+
+    ruta = tmp_path / "memory.json"
+    ruta.write_text("{dañado", encoding="utf-8")
+    cfg = AppConfig(
+        brain=BrainConfig(provider="gemini", api_key="x", model="gemini-2.5-flash"),
+        voice=VoiceConfig(enabled=False),
+        memory=MemoryConfig(path=str(ruta)),
+    )
+
+    class Cerebro:
+        def stream(self, messages):
+            yield "ok"
+
+    def sin_bandeja(self):
+        raise TrayError("No pude mostrar el ícono en la bandeja del sistema.")
+
+    def sin_atajo(self):
+        raise HotkeyError('No pude activar el atajo "ctrl+space".')
+
+    monkeypatch.setattr(app_module, "load_config", lambda: cfg)
+    monkeypatch.setattr(app_module, "create_brain", lambda b: Cerebro())
+    monkeypatch.setattr(app_module.TrayIcon, "start", sin_bandeja)
+    monkeypatch.setattr(app_module.GlobalHotkey, "start", sin_atajo)
+
+    QTimer.singleShot(300, qapp.quit)
+    codigo = app_module.main([])
+    assert codigo == 0
+    assert "dañado" in capsys.readouterr().err
+    assert (tmp_path / "memory.json.bak").exists()
