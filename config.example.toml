@@ -34,3 +34,33 @@ model = "gemini-2.5-flash"
 #
 # Si cambias de proveedor, también cambia el modelo. Ejemplo con Groq:
 # model = "llama-3.3-70b-versatile"
+
+# ---------------------------------------------------------------------------
+# [ui] Aspecto de la ventana (TODO ES OPCIONAL).
+#
+# Si no escribes esta sección, Cosmo se ve igual que siempre (tema "claro").
+# Todo lo que está comentado con # es un ejemplo: quítale el # para usarlo.
+# ---------------------------------------------------------------------------
+[ui]
+# Tema de color: "claro", "oscuro" o "neon".
+# Empieza con una de estas líneas y, si quieres, cambia colores sueltos abajo.
+theme = "claro"
+
+# Colores sueltos (sobrescriben al tema elegido).
+# Acepta códigos como "#1f2937" o nombres como "azul", "verde", "morado".
+# window_bg = "#f7f8fa"       # fondo de la ventana
+# user_bubble = "#0b6bcb"     # color de tus mensajes (burbuja del usuario)
+# cosmo_bubble = "#0f766e"    # color de los mensajes de Cosmo
+# text_color = "#111827"      # color del texto
+# accent = "#0b6bcb"          # color de acento (título y botón Enviar)
+
+# Letra. Deja font_family vacío ("") para usar la letra del sistema.
+# font_family = "DejaVu Sans"
+# font_size = 14              # tamaño de letra, entre 8 y 40
+
+# Transparencia de la ventana: 1.0 es sin transparencia, 0.3 es muy transparente.
+# opacity = 1.0
+
+# Tamaño inicial de la ventana (en píxeles).
+# window_width = 560
+# window_height = 640

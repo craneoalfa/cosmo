@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 from .brain import Brain, create_brain
-from .config import AppConfig, ConfigError, load_config
+from .config import AppConfig, ConfigError, UiConfig, load_config
 from .hotkey import GlobalHotkey, HotkeyError, pretty_hotkey
 from .tray import TrayError, TrayIcon
 
@@ -49,7 +49,17 @@ def main(argv: list[str] | None = None) -> int:
     # La app sigue viva aunque la ventana esté escondida en la bandeja.
     qt_app.setQuitOnLastWindowClosed(False)
 
-    window = ChatWindow(brain=brain, notice=notice, hotkey_label=pretty_hotkey(hotkey_text))
+    ui_warnings = list(config.warnings) if config is not None else []
+    ui = config.ui if config is not None else UiConfig()
+    window = ChatWindow(
+        brain=brain,
+        notice=notice,
+        hotkey_label=pretty_hotkey(hotkey_text),
+        ui=ui,
+        notices=ui_warnings,
+    )
+    for warning in ui_warnings:
+        print(f"[Cosmo] {warning}", file=sys.stderr)
     controller = CosmoController()
 
     # --- Bandeja del sistema ---

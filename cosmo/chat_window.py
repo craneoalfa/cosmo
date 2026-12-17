@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from .brain import Brain, BrainError, Message
+from .config import UiConfig, contrast_text
 
 GREETING = "Hola, soy Cosmo. ¿En qué te ayudo?"
 
@@ -52,11 +53,14 @@ class ChatWindow(QMainWindow):
         brain: Brain | None,
         notice: str | None = None,
         hotkey_label: str = "Ctrl+Espacio",
+        ui: UiConfig | None = None,
+        notices: list[str] | None = None,
     ):
         super().__init__()
         self._brain = brain
         self._notice = notice
         self._hotkey_label = hotkey_label
+        self._ui = ui or UiConfig()
         self._history: list[Message] = []
         # Cada elemento es (rol, texto). Rol: "user", "assistant" o "aviso".
         self._rendered: list[tuple[str, str]] = []
@@ -68,13 +72,16 @@ class ChatWindow(QMainWindow):
         self.close_to_tray = True
 
         self.setWindowTitle("Cosmo")
-        self.resize(560, 640)
+        self.resize(self._ui.window_width, self._ui.window_height)
         self._build_ui()
+        self.setWindowOpacity(self._ui.opacity)
 
         if notice:
             self._rendered.append(("aviso", notice))
         elif brain is not None:
             self._rendered.append(("assistant", GREETING))
+        for extra_notice in notices or ():
+            self._rendered.append(("aviso", extra_notice))
         self._refresh_chat()
         if brain is None:
             self._status.setText("Sin cerebro conectado")
@@ -84,14 +91,15 @@ class ChatWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         central = QWidget(self)
+        central.setObjectName("central")
         layout = QVBoxLayout(central)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
 
         title = QLabel("Cosmo")
-        title.setStyleSheet("font-size: 22px; font-weight: bold; color: #111827;")
+        title.setObjectName("title")
         subtitle = QLabel(f"Tu asistente personal · {self._hotkey_label} para mostrar u ocultar")
-        subtitle.setStyleSheet("font-size: 12px; color: #6b7280;")
+        subtitle.setObjectName("subtitle")
         layout.addWidget(title)
         layout.addWidget(subtitle)
 
@@ -101,7 +109,7 @@ class ChatWindow(QMainWindow):
         layout.addWidget(self._chat, stretch=1)
 
         self._status = QLabel("Listo")
-        self._status.setStyleSheet("font-size: 12px; color: #6b7280;")
+        self._status.setObjectName("status")
         layout.addWidget(self._status)
 
         row = QHBoxLayout()
@@ -115,46 +123,31 @@ class ChatWindow(QMainWindow):
         layout.addLayout(row)
 
         self.setCentralWidget(central)
-        self.setStyleSheet(
-            """
-            QMainWindow { background: #f7f8fa; }
-            QTextBrowser {
-                background: #ffffff;
-                border: 1px solid #d9dee5;
-                border-radius: 10px;
-                padding: 8px;
-                font-size: 14px;
-            }
-            QLineEdit {
-                padding: 9px 10px;
-                border: 1px solid #c9d1db;
-                border-radius: 10px;
-                font-size: 14px;
-                background: #ffffff;
-            }
-            QLineEdit:disabled { background: #eef1f5; }
-            QPushButton {
-                padding: 9px 18px;
-                border-radius: 10px;
-                background: #0b6bcb;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 14px;
-            }
-            QPushButton:disabled { background: #9fb6cc; }
-            """
+        self.setStyleSheet(self._ui.to_qss())
+
+    def _bubble_html(self, speaker: str, safe_text: str, bubble_color: str) -> str:
+        text_color = contrast_text(bubble_color)
+        return (
+            '<p style="margin: 8px 0;">'
+            f'<span style="background-color: {bubble_color}; color: {text_color};">'
+            f"&nbsp;<b>{speaker}:</b> {safe_text}&nbsp;"
+            "</span></p>"
         )
 
     def _render_html(self) -> str:
         parts = []
+        ui = self._ui
         for role, text in self._rendered:
             safe = html.escape(text).replace("\n", "<br>")
             if role == "user":
-                parts.append(f'<p style="margin: 8px 0;"><b style="color: #0b6bcb;">Tú:</b> {safe}</p>')
+                parts.append(self._bubble_html("Tú", safe, ui.user_bubble))
             elif role == "assistant":
-                parts.append(f'<p style="margin: 8px 0;"><b style="color: #0f766e;">Cosmo:</b> {safe}</p>')
+                parts.append(self._bubble_html("Cosmo", safe, ui.cosmo_bubble))
             else:
-                parts.append(f'<p style="margin: 8px 0; color: #92400e;"><i>Aviso: {safe}</i></p>')
+                parts.append(
+                    f'<p style="margin: 8px 0; color: {ui.notice_color};">'
+                    f"<i>Aviso: {safe}</i></p>"
+                )
         return "".join(parts)
 
     def _refresh_chat(self) -> None:
