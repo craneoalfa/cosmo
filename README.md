@@ -1,6 +1,6 @@
 # Cosmo
 
-Asistente de escritorio para **Gabriel Ramírez** (Bogotá, Colombia). Habla en español
+Asistente de escritorio por **Gabriel Ramírez** (Bogotá, Colombia). Habla en español
 de Colombia, informal, y vive en tu computador como una app más: queda en segundo
 plano, se abre con un atajo de teclado, conversa contigo por texto y, desde la
 etapa 2, también **te escucha y te responde con voz**.
