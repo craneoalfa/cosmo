@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from .brain import Brain, BrainError, Message
-from .config import UiConfig, contrast_text
+from .config import UiConfig, VoiceConfig, contrast_text
+from .voice import Recording, VoiceError
 
 GREETING = "Hola, soy Cosmo. ¿En qué te ayudo?"
 
@@ -45,8 +46,48 @@ class _StreamWorker(QThread):
             self.failed.emit(f"Uy, algo salió mal con el cerebro: {exc}")
 
 
+class _TranscribeWorker(QThread):
+    """Pasa el audio grabado a texto en un hilo aparte."""
+
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, voice, recording: Recording, parent=None):
+        super().__init__(parent)
+        self._voice = voice
+        self._recording = recording
+
+    def run(self) -> None:
+        try:
+            text = self._voice.transcribe(self._recording)
+            self.done.emit(text or "")
+        except VoiceError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:
+            self.failed.emit(f"Uy, algo salió mal al pasar tu voz a texto: {exc}")
+
+
+class _SpeakWorker(QThread):
+    """Lee en voz alta la respuesta de Cosmo en un hilo aparte."""
+
+    failed = Signal(str)
+
+    def __init__(self, voice, text: str, parent=None):
+        super().__init__(parent)
+        self._voice = voice
+        self._text = text
+
+    def run(self) -> None:
+        try:
+            self._voice.speak(self._text)
+        except VoiceError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:
+            self.failed.emit(f"Uy, algo salió mal con la voz de Cosmo: {exc}")
+
+
 class ChatWindow(QMainWindow):
-    """Ventana con el historial, el campo de texto y el botón Enviar."""
+    """Ventana con el historial, el campo de texto, el micrófono y el botón Enviar."""
 
     def __init__(
         self,
@@ -55,6 +96,9 @@ class ChatWindow(QMainWindow):
         hotkey_label: str = "Ctrl+Espacio",
         ui: UiConfig | None = None,
         notices: list[str] | None = None,
+        voice=None,
+        voice_config: VoiceConfig | None = None,
+        mic_hotkey_label: str = "",
     ):
         super().__init__()
         self._brain = brain
@@ -70,6 +114,17 @@ class ChatWindow(QMainWindow):
         self._force_quit = False
         # Si la bandeja no está disponible, cerrar la ventana cierra la app.
         self.close_to_tray = True
+
+        # --- Voz (etapa 2) ---
+        self._voice = voice
+        self._voice_config = voice_config or VoiceConfig(enabled=False)
+        self._voice_active = bool(self._voice_config.enabled and self._voice is not None)
+        self._mic_hotkey_label = mic_hotkey_label
+        self._recording = False
+        self._transcribe_worker: _TranscribeWorker | None = None
+        self._speak_worker: _SpeakWorker | None = None
+        self._speak_enabled = bool(self._voice_config.output_enabled)
+        self._speech_warned = False
 
         self.setWindowTitle("Cosmo")
         self.resize(self._ui.window_width, self._ui.window_height)
@@ -108,22 +163,48 @@ class ChatWindow(QMainWindow):
         self._chat.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout.addWidget(self._chat, stretch=1)
 
-        self._status = QLabel("Listo")
-        self._status.setObjectName("status")
-        layout.addWidget(self._status)
-
         row = QHBoxLayout()
         self._input = QLineEdit()
         self._input.setPlaceholderText("Escríbele a Cosmo…")
         self._input.returnPressed.connect(self._send_from_input)
+        self._mic_button = QPushButton("🎤 Hablar")
+        self._mic_button.setObjectName("micButton")
+        self._mic_button.clicked.connect(self._toggle_recording)
         self._send_button = QPushButton("Enviar")
         self._send_button.clicked.connect(self._send_from_input)
         row.addWidget(self._input, stretch=1)
+        row.addWidget(self._mic_button)
         row.addWidget(self._send_button)
         layout.addLayout(row)
 
+        bottom = QHBoxLayout()
+        self._status = QLabel("Listo")
+        self._status.setObjectName("status")
+        self._voice_button = QPushButton("🔊 Voz: sí")
+        self._voice_button.setObjectName("voiceButton")
+        self._voice_button.setCheckable(True)
+        self._voice_button.setChecked(self._speak_enabled)
+        self._voice_button.setToolTip("Activa o silencia la voz de Cosmo.")
+        self._voice_button.toggled.connect(self._on_voice_toggled)
+        bottom.addWidget(self._status, stretch=1)
+        bottom.addWidget(self._voice_button)
+        layout.addLayout(bottom)
+
         self.setCentralWidget(central)
         self.setStyleSheet(self._ui.to_qss())
+
+        # Los botones de voz solo se ven si la voz está activada en config.toml.
+        show_mic = self._voice_active and self._voice_config.input_enabled
+        show_voice = self._voice_active and self._voice_config.output_enabled
+        self._mic_button.setVisible(show_mic)
+        self._voice_button.setVisible(show_voice)
+        if show_mic:
+            tip = "Habla con Cosmo: haz clic para empezar y otra vez para terminar."
+            if self._mic_hotkey_label:
+                tip += f" También puedes mantener oprimido {self._mic_hotkey_label} desde cualquier app."
+            self._mic_button.setToolTip(tip)
+        if show_voice:
+            self._voice_button.setText("🔊 Voz: sí" if self._speak_enabled else "🔇 Voz: no")
 
     def _bubble_html(self, speaker: str, safe_text: str, bubble_color: str) -> str:
         text_color = contrast_text(bubble_color)
@@ -158,6 +239,16 @@ class ChatWindow(QMainWindow):
     def _set_busy(self, busy: bool) -> None:
         self._input.setEnabled(not busy)
         self._send_button.setEnabled(not busy)
+        self._refresh_mic_button()
+
+    def _refresh_mic_button(self) -> None:
+        self._mic_button.setText("⏹ Detener" if self._recording else "🎤 Hablar")
+        self._mic_button.setProperty("recording", "true" if self._recording else "false")
+        style = self._mic_button.style()
+        style.unpolish(self._mic_button)
+        style.polish(self._mic_button)
+        busy = self._worker is not None or self._transcribe_worker is not None
+        self._mic_button.setEnabled(not busy)
 
     def chat_text(self) -> str:
         """Texto plano de lo que se ve en el chat (útil para pruebas)."""
@@ -171,6 +262,18 @@ class ChatWindow(QMainWindow):
     @property
     def is_busy(self) -> bool:
         return self._worker is not None
+
+    @property
+    def is_recording(self) -> bool:
+        return self._recording
+
+    @property
+    def is_transcribing(self) -> bool:
+        return self._transcribe_worker is not None
+
+    @property
+    def voice_output_enabled(self) -> bool:
+        return self._speak_enabled
 
     # ---------- Envío y respuesta ----------
 
@@ -241,6 +344,146 @@ class ChatWindow(QMainWindow):
         self._set_busy(False)
         self._status.setText("Listo")
         self._input.setFocus()
+        if text and not error:
+            self._maybe_speak(text)
+
+    # ---------- Voz: micrófono ----------
+
+    def _toggle_recording(self) -> None:
+        if self._recording:
+            self.stop_recording()
+        else:
+            self.start_recording()
+
+    def start_recording(self) -> bool:
+        """Empieza a grabar del micrófono. Devuelve True si quedó grabando."""
+        if not self._voice_active or self._voice is None or not self._voice_config.input_enabled:
+            return False
+        if self._recording:
+            return True
+        if self._worker is not None or self._transcribe_worker is not None:
+            self._status.setText("Espera a que Cosmo termine…")
+            return False
+
+        self._stop_speaking()
+        try:
+            self._voice.start_recording()
+        except VoiceError as exc:
+            self.append_notice(str(exc))
+            self._status.setText("Listo")
+            return False
+        except Exception as exc:
+            self.append_notice(f"No pude empezar a grabar: {exc}")
+            self._status.setText("Listo")
+            return False
+
+        self._recording = True
+        self._refresh_mic_button()
+        self._status.setText("Te escucho… pulsa Detener o suelta el atajo para terminar")
+        return True
+
+    def stop_recording(self) -> None:
+        """Deja de grabar y pasa el audio a texto; luego lo envía al cerebro."""
+        if not self._recording or self._voice is None:
+            return
+        self._recording = False
+        self._refresh_mic_button()
+        try:
+            recording = self._voice.stop_recording()
+        except VoiceError as exc:
+            self.append_notice(str(exc))
+            self._status.setText("Listo")
+            self._refresh_mic_button()
+            return
+        except Exception as exc:
+            self.append_notice(f"No pude terminar de grabar: {exc}")
+            self._status.setText("Listo")
+            self._refresh_mic_button()
+            return
+
+        self._transcribe_worker = _TranscribeWorker(self._voice, recording, self)
+        self._transcribe_worker.done.connect(self._on_transcribe_done)
+        self._transcribe_worker.failed.connect(self._on_transcribe_failed)
+        self._transcribe_worker.finished.connect(self._on_transcribe_finished)
+        self._status.setText("Pasando tu voz a texto…")
+        self._refresh_mic_button()
+        self._transcribe_worker.start()
+
+    def _on_transcribe_done(self, text: str) -> None:
+        text = (text or "").strip()
+        if not text:
+            self.append_notice(
+                "No entendí lo que dijiste. Intenta otra vez, hablando más cerca del micrófono."
+            )
+            return
+        # Se muestra y se envía igual que si Gabriel lo hubiera escrito.
+        self.send_text(text)
+
+    def _on_transcribe_failed(self, message: str) -> None:
+        self.append_notice(message)
+
+    def _on_transcribe_finished(self) -> None:
+        worker = self.sender()
+        if worker is self._transcribe_worker:
+            self._transcribe_worker = None
+        if worker is not None:
+            worker.deleteLater()
+        if self._worker is None and self._status.text().startswith("Pasando tu voz"):
+            self._status.setText("Listo")
+        self._refresh_mic_button()
+
+    # ---------- Voz: salida ----------
+
+    def _on_voice_toggled(self, checked: bool) -> None:
+        self._speak_enabled = bool(checked)
+        self._voice_button.setText("🔊 Voz: sí" if checked else "🔇 Voz: no")
+        if not checked:
+            self._stop_speaking()
+
+    def _maybe_speak(self, text: str) -> None:
+        if not text or not self._voice_active or self._voice is None:
+            return
+        if not self._voice_config.output_enabled or not self._speak_enabled:
+            return
+        self._stop_speaking()
+        worker = _SpeakWorker(self._voice, text, self)
+        worker.failed.connect(self._on_speak_failed)
+        worker.finished.connect(self._on_speak_finished)
+        self._speak_worker = worker
+        worker.start()
+
+    def _on_speak_failed(self, message: str) -> None:
+        if not self._speech_warned:
+            self._speech_warned = True
+            self.append_notice(message)
+
+    def _on_speak_finished(self) -> None:
+        worker = self.sender()
+        if worker is self._speak_worker:
+            self._speak_worker = None
+        if worker is not None:
+            worker.deleteLater()
+
+    def _stop_speaking(self) -> None:
+        if self._voice is not None:
+            try:
+                self._voice.stop_speaking()
+            except Exception:
+                pass
+        worker = self._speak_worker
+        if worker is not None:
+            if worker.isRunning():
+                worker.wait(1000)
+            try:
+                worker.failed.disconnect()
+                worker.finished.disconnect()
+            except Exception:
+                pass
+            if worker.isRunning():
+                worker.terminate()
+                worker.wait(200)
+            worker.deleteLater()
+            self._speak_worker = None
 
     # ---------- Utilidades para la app ----------
 
@@ -254,6 +497,16 @@ class ChatWindow(QMainWindow):
     def force_close(self) -> None:
         """Cierra de verdad (al salir desde la bandeja)."""
         self._force_quit = True
+        if self._recording:
+            self._recording = False
+            if self._voice is not None:
+                try:
+                    self._voice.cancel_recording()
+                except Exception:
+                    pass
+        self._stop_speaking()
+        if self._transcribe_worker is not None and self._transcribe_worker.isRunning():
+            self._transcribe_worker.wait(2000)
         if self._worker is not None and self._worker.isRunning():
             self._worker.wait(2000)
         self.close()
