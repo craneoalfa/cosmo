@@ -76,3 +76,61 @@ def test_main_arranca_y_cierra_sin_bandeja_ni_atajo(qapp, monkeypatch, capsys):
     errores = capsys.readouterr().err
     assert "bandeja" in errores
     assert "ctrl+space" in errores
+
+
+def test_prepare_voice_sin_config_queda_apagada():
+    from cosmo.config import VoiceConfig
+
+    voice, cfg, notices = app_module._prepare_voice(None)
+    assert voice is None
+    assert cfg == VoiceConfig(enabled=False)
+    assert notices == []
+
+
+def test_prepare_voice_desactivada_no_crea_motor(monkeypatch):
+    from cosmo.config import VoiceConfig
+
+    cfg = AppConfig(voice=VoiceConfig(enabled=False))
+
+    def no_llamar(c):
+        raise AssertionError("no debía crear el motor de voz")
+
+    monkeypatch.setattr(app_module, "VoiceEngine", no_llamar)
+    voice, voice_cfg, notices = app_module._prepare_voice(cfg)
+    assert voice is None
+    assert voice_cfg.enabled is False
+    assert notices == []
+
+
+def test_prepare_voice_devuelve_avisos_sin_tumbar_la_app(monkeypatch):
+    from cosmo.config import VoiceConfig
+
+    class MotorFalso:
+        def __init__(self, config):
+            self.config = config
+
+        def startup_notices(self):
+            return ["Falta instalar Piper para que Cosmo te hable."]
+
+    monkeypatch.setattr(app_module, "VoiceEngine", MotorFalso)
+    cfg = AppConfig(voice=VoiceConfig())
+    voice, voice_cfg, notices = app_module._prepare_voice(cfg)
+    assert isinstance(voice, MotorFalso)
+    assert voice_cfg.enabled is True
+    assert notices == ["Falta instalar Piper para que Cosmo te hable."]
+
+
+def test_prepare_voice_si_el_motor_falla_sigue_solo_texto(monkeypatch):
+    from cosmo.config import VoiceConfig
+
+    def revienta(config):
+        raise RuntimeError("sin audio")
+
+    monkeypatch.setattr(app_module, "VoiceEngine", revienta)
+    cfg = AppConfig(voice=VoiceConfig())
+    voice, voice_cfg, notices = app_module._prepare_voice(cfg)
+    assert voice is None
+    assert voice_cfg.enabled is False
+    assert len(notices) == 1
+    assert "sin audio" in notices[0]
+    assert "texto" in notices[0]

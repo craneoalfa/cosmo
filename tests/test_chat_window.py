@@ -219,6 +219,7 @@ def test_ventana_aplica_la_seccion_ui_y_muestra_avisos(qapp):
     assert "Aviso de prueba de [ui]" in window.chat_text()
     assert "#111827" in window.styleSheet()
     assert "#3b82f6" in window.styleSheet()
+    window._rendered.append(("user", "hola"))
     html_visible = window._render_html()
     assert "#2563eb" in html_visible
     assert "#0d9488" in html_visible
