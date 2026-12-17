@@ -240,7 +240,69 @@ class UiConfig:
                 {family}font-size: {size}px;
             }}
             QPushButton:disabled {{ background: {self.disabled_bg}; color: {muted}; }}
+            QPushButton#micButton, QPushButton#voiceButton {{
+                padding: 8px 12px;
+                border-radius: 10px;
+                background: {self.chat_bg};
+                color: {self.accent};
+                border: 1px solid {self.accent};
+                font-weight: bold;
+                {family}font-size: {size}px;
+            }}
+            QPushButton#micButton:disabled, QPushButton#voiceButton:disabled {{
+                background: {self.disabled_bg};
+                color: {muted};
+                border: 1px solid {self.border_color};
+            }}
+            QPushButton#micButton[recording="true"] {{
+                background: {self.notice_color};
+                color: {contrast_text(self.notice_color)};
+                border: 1px solid {self.notice_color};
+            }}
+            QPushButton#voiceButton:checked {{
+                background: {self.accent};
+                color: {button_text};
+            }}
         """
+
+
+# ---------- Voz (etapa 2) ----------
+
+DEFAULT_VOICE_HOTKEY = "ctrl+alt+v"
+WHISPER_MODELS = (
+    "tiny",
+    "base",
+    "small",
+    "medium",
+    "large-v3",
+    "large-v2",
+    "large-v1",
+    "large-v3-turbo",
+    "turbo",
+    "tiny.en",
+    "base.en",
+    "small.en",
+    "medium.en",
+)
+WHISPER_DEVICES = ("cpu", "cuda", "auto")
+WHISPER_COMPUTE_TYPES = ("int8", "int8_float16", "int16", "float16", "float32", "default")
+
+
+@dataclass(frozen=True)
+class VoiceConfig:
+    """Voz de Cosmo: micrófono (faster-whisper) y voz de salida (Piper). Todo local."""
+
+    enabled: bool = True
+    input_enabled: bool = True
+    output_enabled: bool = True
+    hotkey: str = DEFAULT_VOICE_HOTKEY
+    whisper_model: str = "base"
+    whisper_models_dir: str = "models/whisper"
+    whisper_language: str = "es"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+    piper_voice: str = "models/piper/es_MX-claude-high.onnx"
+    piper_speed: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -249,7 +311,8 @@ class AppConfig:
     hotkey: str = "ctrl+space"
     config_path: Path = DEFAULT_CONFIG_PATH
     ui: UiConfig = field(default_factory=UiConfig)
-    # Avisos de valores inválidos en [ui]: la app sigue con los valores por defecto.
+    voice: VoiceConfig = field(default_factory=VoiceConfig)
+    # Avisos de valores inválidos en [ui] o [voice]: la app sigue con los valores por defecto.
     warnings: tuple[str, ...] = ()
 
 
@@ -428,13 +491,138 @@ def _parse_ui(ui_section: Any) -> tuple[UiConfig, list[str]]:
     return ui, warnings
 
 
+# ---------- Validación de [voice] ----------
+
+
+def _parse_bool(value: Any) -> bool | None:
+    """Acepta true/false y también "si"/"no", "true"/"false", 1/0."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "si", "sí", "yes", "1", "on"):
+            return True
+        if text in ("false", "no", "0", "off"):
+            return False
+    return None
+
+
+def _parse_voice(voice_section: Any) -> tuple[VoiceConfig, list[str]]:
+    """Arma VoiceConfig desde [voice] y devuelve (configuración, avisos en español).
+
+    Nunca lanza error: si un valor no sirve, usa el valor por defecto y deja un
+    aviso claro para Gabriel.
+    """
+    warnings: list[str] = []
+    if voice_section is None:
+        voice_section = {}
+    if not isinstance(voice_section, dict):
+        warnings.append(
+            "La sección [voice] de config.toml no tiene el formato esperado. "
+            "Revisa que las opciones estén debajo de [voice]. Se usarán los valores por defecto."
+        )
+        voice_section = {}
+
+    defaults = VoiceConfig()
+
+    def read_bool(key: str, default: bool) -> bool:
+        if key not in voice_section:
+            return default
+        parsed = _parse_bool(voice_section[key])
+        if parsed is None:
+            warnings.append(
+                f'El valor "{voice_section[key]}" de "{key}" en [voice] no es válido. '
+                f'Usa true o false (por ejemplo {key} = {"true" if default else "false"}). '
+                f'Se usará {"true" if default else "false"}.'
+            )
+            return default
+        return parsed
+
+    def read_text(key: str, default: str, *, allow_empty: bool = False) -> str:
+        if key not in voice_section:
+            return default
+        raw = voice_section[key]
+        if not isinstance(raw, str):
+            warnings.append(
+                f'El valor "{raw}" de "{key}" en [voice] no es válido. '
+                f'Escribe un texto entre comillas (por ejemplo "{default}"). Se usará "{default}".'
+            )
+            return default
+        text = raw.strip()
+        if not text and not allow_empty:
+            warnings.append(
+                f'"{key}" está vacío en [voice]. Escribe un valor (por ejemplo "{default}"). '
+                f'Se usará "{default}".'
+            )
+            return default
+        return text
+
+    enabled = read_bool("enabled", defaults.enabled)
+    input_enabled = read_bool("input_enabled", defaults.input_enabled)
+    output_enabled = read_bool("output_enabled", defaults.output_enabled)
+    hotkey = read_text("hotkey", defaults.hotkey, allow_empty=True)
+
+    whisper_model = read_text("whisper_model", defaults.whisper_model)
+    whisper_models_dir = read_text("whisper_models_dir", defaults.whisper_models_dir)
+    whisper_language = read_text("whisper_language", defaults.whisper_language)
+
+    whisper_device = read_text("whisper_device", defaults.whisper_device).lower()
+    if whisper_device not in WHISPER_DEVICES:
+        warnings.append(
+            f'El valor "{whisper_device}" de "whisper_device" en [voice] no es válido. '
+            'Usa "cpu" (recomendado), "cuda" o "auto". Se usará "cpu".'
+        )
+        whisper_device = defaults.whisper_device
+
+    whisper_compute_type = read_text("whisper_compute_type", defaults.whisper_compute_type).lower()
+    if whisper_compute_type not in WHISPER_COMPUTE_TYPES:
+        opciones = ", ".join(f'"{t}"' for t in WHISPER_COMPUTE_TYPES)
+        warnings.append(
+            f'El valor "{whisper_compute_type}" de "whisper_compute_type" en [voice] no es válido. '
+            f'Usa uno de: {opciones}. Se usará "int8".'
+        )
+        whisper_compute_type = defaults.whisper_compute_type
+
+    piper_voice = read_text("piper_voice", defaults.piper_voice)
+
+    piper_speed = defaults.piper_speed
+    if "piper_speed" in voice_section:
+        raw_speed = voice_section["piper_speed"]
+        parsed_speed = _as_float(raw_speed)
+        if parsed_speed is None or not (0.5 <= parsed_speed <= 2.0):
+            warnings.append(
+                f'La velocidad "{raw_speed}" de "piper_speed" en [voice] no es válida. '
+                'Usa un número entre 0.5 (más lento) y 2.0 (más rápido), por ejemplo 1.0. '
+                'Se usará 1.0.'
+            )
+        else:
+            piper_speed = round(parsed_speed, 2)
+
+    voice = VoiceConfig(
+        enabled=enabled,
+        input_enabled=input_enabled,
+        output_enabled=output_enabled,
+        hotkey=hotkey,
+        whisper_model=whisper_model,
+        whisper_models_dir=whisper_models_dir,
+        whisper_language=whisper_language,
+        whisper_device=whisper_device,
+        whisper_compute_type=whisper_compute_type,
+        piper_voice=piper_voice,
+        piper_speed=piper_speed,
+    )
+    return voice, warnings
+
+
 def load_config(path: Path | str | None = None) -> AppConfig:
     """Lee config.toml y devuelve la configuración.
 
     Lanza ConfigError con un mensaje claro en español si el archivo no existe,
     no se puede leer o tiene datos inválidos en [brain] o [app].
-    Los valores inválidos en [ui] no lanzan error: se usa el valor por defecto
-    y el aviso queda en AppConfig.warnings.
+    Los valores inválidos en [ui] o [voice] no lanzan error: se usa el valor por
+    defecto y el aviso queda en AppConfig.warnings.
     """
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
 
@@ -483,10 +671,12 @@ def load_config(path: Path | str | None = None) -> AppConfig:
     hotkey = str(app_section.get("hotkey") or "ctrl+space").strip() or "ctrl+space"
 
     ui, warnings = _parse_ui(data.get("ui"))
+    voice, voice_warnings = _parse_voice(data.get("voice"))
     return AppConfig(
         brain=brain,
         hotkey=hotkey,
         config_path=config_path,
         ui=ui,
-        warnings=tuple(warnings),
+        voice=voice,
+        warnings=tuple(warnings + voice_warnings),
     )
